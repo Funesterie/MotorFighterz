@@ -133,6 +133,9 @@ public:
 
 	/** QA (-GrenobleTaxiQA): the next client at the stop nearest to the bike, already aboard if bAboard. */
 	void StartQAClient(bool bAboard, const FString& AtStop = FString());
+#if !UE_BUILD_SHIPPING
+	void RunMetaPassengerQA();
+#endif
 	/** QA (-GrenobleDeliveryQA): an order at the warehouse nearest to the bike, already loaded if bAboard. */
 	void StartQAOrder(EMFTaxiJob Kind, bool bAboard);
 	/** QA: the bike is put down at the order's shop, which takes it. */
@@ -142,6 +145,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	/** The next job: a client, an order, or Opération Donut when its time has come. */
@@ -174,6 +178,9 @@ private:
 	/** The waiting client on the pavement, or the warehouse's worker, with a sign over the head. */
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> Client;
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> WaitingMetaClient;
+	FName ClientPilotId;
 
 	/** A pallet of boxes by the worker while an order waits at its warehouse. */
 	UPROPERTY(Transient)

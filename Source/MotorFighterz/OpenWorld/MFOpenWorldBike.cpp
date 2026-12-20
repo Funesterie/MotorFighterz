@@ -7,11 +7,14 @@
 #include "Components/AudioComponent.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "HAL/PlatformProcess.h"
 #include "MFBikeDefinition.h"
 #include "MFCityGenerator.h"
 #include "MFGrenobleMap.h"
@@ -28,6 +31,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundWave.h"
+#include "UnrealClient.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 
 namespace MFOpenWorld
 {
@@ -36,6 +43,31 @@ namespace MFOpenWorld
 	constexpr float GroundClearanceCm = 15.f;
 	constexpr float GravityCmS2 = 981.f;
 	constexpr float StepUpCm = 40.f; // kerbs and slabs the ground probe may climb in one go
+
+	// Some Windows pad backends miss the trigger/shoulder chord in their event stream.
+	// Supplement only this chord, only on the owning local viewport while it has focus.
+	bool ReadNativeReverseChord(const APlayerController* Pad)
+	{
+#if PLATFORM_WINDOWS
+		const ULocalPlayer* Player = Pad ? Pad->GetLocalPlayer() : nullptr;
+		if (!Player || !Player->ViewportClient || !Player->ViewportClient->Viewport
+			|| !Player->ViewportClient->Viewport->HasFocus()) return false;
+		const int32 Id=Player->GetControllerId();
+		if (Id<0 || Id>3) return false;
+		struct FRawState { uint32 Packet; uint16 Buttons; uint8 LT,RT; int16 LX,LY,RX,RY; };
+		static_assert(sizeof(FRawState)==16);
+		using FRead=uint32 (WINAPI*)(uint32,FRawState*);
+		static const FRead Read=[]() -> FRead
+		{
+			const HMODULE XInput=::LoadLibraryExW(L"xinput1_4.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+			return XInput ? reinterpret_cast<FRead>(FPlatformProcess::GetDllExport(XInput,TEXT("XInputGetState"))) : nullptr;
+		}();
+		FRawState S={};
+		return Read && Read(uint32(Id),&S)==0 && (S.Buttons&0x0200)!=0 && S.LT>=55 && S.RT>=55;
+#else
+		return false;
+#endif
+	}
 
 	AMFCityGarage* FindWorkshop(UWorld* World, const FVector& PlayerLocation, bool bOpenOnly = false)
 	{
@@ -425,9 +457,26 @@ void AMFOpenWorldBike::PreviewBike(const UMFBikeDefinition& Bike)
 	if (bCargo) SetCargo(true);
 }
 
-void AMFOpenWorldBike::SetPassenger(bool bOn)
+FName AMFOpenWorldBike::GetCurrentMountedPilotId() const
+{
+	return Visual ? Visual->GetStreetPilotId() : NAME_None;
+}
+
+AActor* AMFOpenWorldBike::GetTaxiMetaPassengerForQA() const
+{
+	return Visual ? Visual->GetTaxiMetaPassenger() : nullptr;
+}
+
+void AMFOpenWorldBike::SetPassenger(bool bOn, FName ClientId)
 {
 	bPassenger=bOn;
+	if (!bOn) PassengerPilotId=NAME_None;
+	else if (!ClientId.IsNone()) PassengerPilotId=ClientId;
+	if (Visual && Visual->SetTaxiMetaPassenger(PassengerPilotId))
+	{
+		if (PassengerMesh) PassengerMesh->SetVisibility(false);
+		return;
+	}
 	UStaticMeshComponent* Pilot=nullptr;
 	if (Visual)
 	{
@@ -1073,11 +1122,14 @@ FMFFreeRideInput AMFOpenWorldBike::ComposeInput() const
 		}
 	}
 	Input.bAirborne = bAirborne;
-	// The three-button chord coasts on level ground instead of braking and accelerating at once.
-	if (!bAirborne && Dynamics.GetSpeedMps() >= FMFTrickSystem::ReverseSeatMinMps
-		&& ComposeTrickInput().bReverseSeatChord)
+	// The full chord reserves both triggers for the pose. From rest, allow a gentle rollout;
+	// once rolling, coast. The main and rear brake still have priority over the trick.
+	if (Dynamics.GetSpeedMps() >= 0.f && ComposeTrickInput().bReverseSeatChord)
 	{
-		Input.Throttle = Input.FrontBrake = 0.f;
+		const bool bRolling = Dynamics.GetSpeedMps() >= (Tricks.GetTrick()==EMFTrick::ReverseSeat
+			? FMFTrickSystem::ReverseSeatHoldMps : FMFTrickSystem::ReverseSeatMinMps);
+		Input.Throttle = bRolling ? 0.f : FMath::Clamp(Input.Throttle,.53f,.78f);
+		Input.FrontBrake = 0.f;
 		Input.bStunt = Input.bNitro = false;
 		Input.RiderPitch = Input.RiderLean = 0.f;
 	}
@@ -1110,7 +1162,8 @@ FMFTrickInput AMFOpenWorldBike::ComposeTrickInput() const
 		Input.StickY = DebugInput.RiderPitch;
 		Input.bLeftClick = bDebugLeftClick;
 		Input.bRightClick = bDebugRightClick;
-		Input.bReverseSeatChord = !bAirborne && Input.bModifier && DebugInput.Throttle > .24f && DebugInput.FrontBrake > .24f;
+		Input.bReverseSeatChord = !Input.bAirborne && Input.bModifier && DebugInput.Throttle > .24f && DebugInput.FrontBrake > .24f
+			&& DebugInput.RearBrake < .05f && DebugInput.Brake < .05f;
 		return Input;
 	}
 	Input.bModifier = bKeyStunt;
@@ -1121,7 +1174,11 @@ FMFTrickInput AMFOpenWorldBike::ComposeTrickInput() const
 	const APlayerController* Pad = Cast<APlayerController>(GetController());
 	const bool bPadGas = PadThrottleValue > .24f || (Pad && Pad->IsInputKeyDown(EKeys::Gamepad_RightTrigger));
 	const bool bPadBrake = PadBrakeValue > .24f || (Pad && Pad->IsInputKeyDown(EKeys::Gamepad_LeftTrigger));
-	Input.bReverseSeatChord = !bAirborne && Input.bModifier && (bPadGas && bPadBrake || bKeyThrottle && bKeyFrontBrake);
+	const bool bModifier = Input.bModifier || (Pad && Pad->IsInputKeyDown(EKeys::Gamepad_RightShoulder));
+	const bool bEngineChord=bModifier && ((bPadGas && bPadBrake) || (bKeyThrottle && bKeyFrontBrake));
+	Input.bReverseSeatChord = !Input.bAirborne && !bKeyRearBrake && !bKeyBrake
+		&& (bEngineChord || MFOpenWorld::ReadNativeReverseChord(Pad));
+	if (Input.bReverseSeatChord) Input.bModifier = true;
 	return Input;
 }
 

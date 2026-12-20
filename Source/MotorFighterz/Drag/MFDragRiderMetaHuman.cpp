@@ -48,6 +48,7 @@ namespace Garage38Mount
 
 void AMFDragRider::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	SetTaxiMetaPassenger(NAME_None);
 	ClearGarage38MetaPilot();
 	Super::EndPlay(EndPlayReason);
 }
@@ -63,8 +64,24 @@ void AMFDragRider::ClearGarage38MetaPilot()
 	RefreshGarage38PilotVisibility();
 }
 
+bool AMFDragRider::SetTaxiMetaPassenger(FName ClientId)
+{
+	const FName ChassisId = Body && Body->GetStaticMesh() ? Body->GetStaticMesh()->GetFName() : NAME_None;
+	if (IsValid(TaxiMetaPassenger) && !ClientId.IsNone() && ClientId == TaxiPassengerId && ChassisId == TaxiPassengerChassis)
+		return true;
+	if (IsValid(TaxiMetaPassenger)) TaxiMetaPassenger->Destroy();
+	TaxiMetaPassenger = nullptr;
+	TaxiPassengerId = ClientId;
+	TaxiPassengerChassis = ChassisId;
+	if (ClientId.IsNone() || ChassisId.IsNone() || !Chassis) return false;
+	TaxiMetaPassenger = MFGrenoblePilotMount::Spawn(*this,*Chassis,ChassisId,ClientId,FVector::ZeroVector,false,MFGrenoblePilotMount::ERole::TaxiPassenger);
+	if (IsValid(TaxiMetaPassenger)) MFGrenoblePilotMount::SetVisible(TaxiMetaPassenger,!IsHidden() && bRiderShown);
+	return IsValid(TaxiMetaPassenger);
+}
+
 void AMFDragRider::RefreshGarage38PilotVisibility()
 {
+	if (IsValid(TaxiMetaPassenger)) MFGrenoblePilotMount::SetVisible(TaxiMetaPassenger,bRiderShown && !IsHidden());
 	if (!RiderMesh) return;
 	// Keep the native rider in wheelies/tricks, not the legacy static rider.
 	const bool bShowMeta = IsValid(Garage38MetaPilot) && bRiderShown && !IsHidden();

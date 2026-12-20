@@ -199,6 +199,17 @@ void AMFGrenobleGameMode::StartPlay()
 			}
 		}), 1.0f, false);
 	}
+	if (FParse::Param(FCommandLine::Get(),TEXT("GrenobleCapture"))
+		&& FParse::Param(FCommandLine::Get(),TEXT("GrenobleTaxiMetaQA"))
+		&& FPaths::ProjectSavedDir().Contains(TEXT("MF-Taxi-QA-"))
+		&& FPaths::FileExists(FPaths::ProjectSavedDir()/TEXT("TaxiMetaQA.marker")))
+	{
+		FTimerHandle Test;
+		GetWorld()->GetTimerManager().SetTimer(Test,FTimerDelegate::CreateWeakLambda(this,[this]()
+		{
+			if (TActorIterator<AMFTaxiService> Taxi(GetWorld()); Taxi) Taxi->RunMetaPassengerQA();
+		}),7.f,false);
+	}
 	// -GrenobleShot=<place id>: the bike jumps to that place and a fixed camera looks at its stand from across the
 	// street. -GrenobleShop=<place id>: the bike jumps there and opens the shop. -GrenobleTeleportMenu: the R / Triangle
 	// menu, open. -GrenobleTaxiQA: a client at the stop nearest to the bike (=aboard: already on the back seat).
@@ -477,7 +488,7 @@ void AMFGrenobleGameMode::StartPlay()
 		const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
 		if (Saved.Contains(TEXT("MF-Reverse-QA-")) && FPaths::FileExists(Saved / TEXT("ReverseInputQA.marker")))
 		{
-			struct FCheck { int32 Case=0; int32 Frame=0; int32 Passed=0; bool bSeen=false; FTransform Road; };
+			struct FCheck { int32 Case=0; int32 Frame=0; int32 Passed=0; bool bSeen=false; bool bTrick=false; float MaxKmh=0; FTransform Road; };
 			const auto State=MakeShared<FCheck>();
 			const auto Run=MakeShared<FTimerHandle>();
 			GetWorld()->GetTimerManager().SetTimer(*Run, FTimerDelegate::CreateWeakLambda(this,[this,State,Run]()
@@ -508,15 +519,23 @@ void AMFGrenobleGameMode::StartPlay()
 					return false;
 				};
 				const int32 N=State->Case;
-				const bool bAnalog=N==0 || N==2 || N==3;
+				const bool bAnalog=N==0 || N==1 || N==2 || N==3;
 				const bool bDigital=N==4;
 				const bool bKeyboard=N==5;
-				const bool bExpect=N!=1 && N!=3;
+				const bool bExpect=N!=3;
 				if (State->Frame==0)
 				{
 					if (N==0) for (const auto& Place : City->GetPlaces())
 						if (Place.Id==TEXT("la-verveine") && Bike->FindCityArrival(**City, Place, State->Road)) break;
 					if (State->Road.GetLocation().IsNearlyZero()){UE_LOG(LogTemp,Error,TEXT("Reverse Input QA road absent")); GetWorld()->GetTimerManager().ClearTimer(*Run); return;}
+					if (N<=1)
+					{
+						const UMFGarageSubsystem* Garage=GetGameInstance()->GetSubsystem<UMFGarageSubsystem>();
+						const UMFBikeDefinition* Booster=Garage ? Garage->GetBikeDefinition(N==1?TEXT("booster-pre04-mint"):TEXT("suzuki-rm-1991")) : nullptr;
+						if (!Booster){UE_LOG(LogTemp, Error, TEXT("Reverse Input QA Booster missing"));GetWorld()->GetTimerManager().ClearTimer(*Run);return;}
+						Bike->PreviewBike(*Booster);
+						if(!Bike->PreviewGaragePilot(TEXT("djeff-rei"))){UE_LOG(LogTemp, Error, TEXT("Reverse Input QA Booster rider missing"));GetWorld()->GetTimerManager().ClearTimer(*Run);return;}
+					}
 					if (N==2 && (!Bike->EnableVivyRide() || !Bike->TryGarage38MetaPilot(true)))
 					{
 						UE_LOG(LogTemp, Error, TEXT("Reverse Input QA Vivy story mount failed"));
@@ -524,32 +543,35 @@ void AMFGrenobleGameMode::StartPlay()
 					}
 					Bike->PlaceAt(State->Road);
 					// Seed only the initial speed; all control events below use the real input path.
-					Bike->SetLiftTestSpeedForQA(N==2?2.7f:8.0f);
-					State->bSeen=false;
+					if (N!=1) Bike->SetLiftTestSpeedForQA(N==2?2.7f:8.0f); // case 1 really starts at rest
+					State->bSeen=false; State->bTrick=false; State->MaxKmh=0;
 				}
 				if (State->Frame==1)
 				{
-					if (N!=1 && N!=3 && !bKeyboard) Key(EKeys::Gamepad_RightShoulder,true);
+					if (N!=3 && !bKeyboard) Key(EKeys::Gamepad_RightShoulder,true);
 					if (bDigital) { Key(EKeys::Gamepad_LeftTrigger,true); Key(EKeys::Gamepad_RightTrigger,true); }
 					if (bKeyboard) { Key(EKeys::T,true); Key(EKeys::Z,true); Key(EKeys::F,true); }
 				}
-				if (State->Frame>=2 && State->Frame<27)
+				const int32 ReleaseFrame=N==1?115:52;
+				if (State->Frame>=2 && State->Frame<ReleaseFrame)
 				{
-					if (bAnalog) { Axis(EKeys::Gamepad_RightTriggerAxis,.50f); Axis(EKeys::Gamepad_LeftTriggerAxis,.50f); }
+					if (bAnalog) { Axis(EKeys::Gamepad_RightTriggerAxis,N==1?(State->Frame<7?0.f:.65f):.50f); Axis(EKeys::Gamepad_LeftTriggerAxis,.50f); }
+					State->bTrick |= Bike->GetTricks().GetTrick()==EMFTrick::ReverseSeat;
+					State->MaxKmh=FMath::Max(State->MaxKmh,Bike->GetSpeedKmh());
 					if (Bike->GetTricks().GetTrick()==EMFTrick::ReverseSeat && FacingBack()) State->bSeen=true;
 				}
-				if (State->Frame==27)
+				if (State->Frame==ReleaseFrame)
 				{
 					Key(EKeys::Gamepad_RightShoulder,false);
 					if (bDigital) { Key(EKeys::Gamepad_LeftTrigger,false); Key(EKeys::Gamepad_RightTrigger,false); }
 					if (bKeyboard) { Key(EKeys::T,false); Key(EKeys::Z,false); Key(EKeys::F,false); }
 					Axis(EKeys::Gamepad_RightTriggerAxis,0); Axis(EKeys::Gamepad_LeftTriggerAxis,0);
 				}
-				if (++State->Frame < 43) return;
+				if (++State->Frame < ReleaseFrame+17) return;
 				const bool bReturned=Bike->GetTricks().GetTrick()!=EMFTrick::ReverseSeat && !FacingBack();
 				const bool bPass=State->bSeen==bExpect && bReturned;
 				State->Passed+=bPass;
-				UE_LOG(LogTemp,Display,TEXT("Reverse Input QA case %d: %s visual=%d release=%d vivy=%d"),N,bPass?TEXT("PASS"):TEXT("FAIL"),State->bSeen,bReturned,Bike->IsVivyRide());
+				UE_LOG(LogTemp,Display,TEXT("Reverse Input QA case %d: %s command=%d visual=%d release=%d vivy=%d peak=%.1f"),N,bPass?TEXT("PASS"):TEXT("FAIL"),State->bTrick,State->bSeen,bReturned,Bike->IsVivyRide(),State->MaxKmh);
 				State->Frame=0;
 				if (++State->Case==6)
 				{
@@ -1054,7 +1076,7 @@ void AMFGrenobleGameMode::StartPlay()
 		FTimerHandle EarlyTimer;
 		GetWorld()->GetTimerManager().SetTimer(EarlyTimer, FTimerDelegate::CreateWeakLambda(this, [ReportGround]() { ReportGround(TEXT("2s")); }), 2.0f, false);
 		FString LongCapture;
-		const float CaptureDelay = FParse::Value(FCommandLine::Get(), TEXT("GrenobleTeleportArrivalQA="), LongCapture) ? 115.f : 20.f;
+		const float CaptureDelay = FParse::Value(FCommandLine::Get(), TEXT("GrenobleTeleportArrivalQA="), LongCapture) ? 115.f : (FParse::Param(FCommandLine::Get(),TEXT("GrenobleReverseInputQA")) ? 45.f : 20.f);
 		FTimerHandle CaptureTimer;
 		GetWorld()->GetTimerManager().SetTimer(CaptureTimer, FTimerDelegate::CreateWeakLambda(this, [this, ReportGround]()
 		{

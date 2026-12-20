@@ -13,7 +13,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MFGarageSubsystem.h"
+#include "MFBikeDefinition.h"
 #include "MFGrenobleMap.h"
+#include "MFGrenoblePilotMount.h"
 #include "MFOpenWorldBike.h"
 #include "MFPoliceChase.h"
 
@@ -434,7 +436,14 @@ bool AMFTaxiService::NewClient(const FVector& Near, float MinM, float MaxM)
 	RideDistanceM = FVector::Dist2D(From, PlaceRoad(ToPlace)) / 100.f;
 	SetFare(FareFor(RideDistanceM));
 	TipTimeS = TipTimeFor(RideDistanceM);
-	ClientName = MFTaxi::Names[FMath::RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(MFTaxi::Names)) - 1)];
+	const int32 NameIndex=FMath::RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(MFTaxi::Names))-1);
+	ClientName=MFTaxi::Names[NameIndex];
+	static const TCHAR* Female[]={TEXT("mila"),TEXT("lina"),TEXT("vivy")};
+	static const TCHAR* Male[]={TEXT("kenzo"),TEXT("tibo"),TEXT("sacha"),TEXT("nours")};
+	ClientPilotId=FName((NameIndex==0 || NameIndex%2==1) ? Female[(NameIndex/2)%UE_ARRAY_COUNT(Female)] : Male[(NameIndex/2)%UE_ARRAY_COUNT(Male)]);
+	if (const AMFOpenWorldBike* Bike=GetBike(); Bike && Bike->GetCurrentMountedPilotId()==ClientPilotId)
+		ClientPilotId=FName(NameIndex==0 || NameIndex%2==1 ? (ClientPilotId==TEXT("mila")?TEXT("lina"):TEXT("mila"))
+			: (ClientPilotId==TEXT("kenzo")?TEXT("tibo"):TEXT("kenzo")));
 	Story = PassengerStory(Places[ToPlace].Id, FMath::RandRange(0, 999));
 	RideS = 0.f;
 	WaitS = 0.f;
@@ -576,6 +585,13 @@ bool AMFTaxiService::NewOrder(EMFTaxiJob Kind, const FVector& Near)
 	return true;
 }
 
+void AMFTaxiService::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (IsValid(WaitingMetaClient)) WaitingMetaClient->Destroy();
+	WaitingMetaClient=nullptr;
+	Super::EndPlay(EndPlayReason);
+}
+
 void AMFTaxiService::ShowMarker()
 {
 	const AMFGrenobleMap* Map = GetMap();
@@ -583,6 +599,11 @@ void AMFTaxiService::ShowMarker()
 	const bool bWaiting = bOn && Phase == EMFTaxiPhase::Waiting;
 	if (Marker) Marker->SetVisibility(bOn, true);
 	if (Client) Client->SetVisibility(bWaiting, true);
+	if ((!bWaiting || Job!=EMFTaxiJob::Passenger) && IsValid(WaitingMetaClient))
+	{
+		WaitingMetaClient->Destroy();
+		WaitingMetaClient=nullptr;
+	}
 	if (Crates) Crates->SetVisibility(bWaiting && Job != EMFTaxiJob::Passenger, true);
 	if (!bOn)
 	{
@@ -605,7 +626,18 @@ void AMFTaxiService::ShowMarker()
 		return;
 	}
 	const FTransform Stand = Map->GetStandTransform(Place);
-	if (Client) Client->SetWorldTransform(Stand);
+	if (Client)
+	{
+		Client->SetWorldTransform(Stand);
+		if (Job==EMFTaxiJob::Passenger && !IsValid(WaitingMetaClient))
+			WaitingMetaClient=MFGrenoblePilotMount::Spawn(*this,*Client,NAME_None,ClientPilotId,FVector::ZeroVector,false,MFGrenoblePilotMount::ERole::TaxiWaiting);
+		if (IsValid(WaitingMetaClient))
+		{
+			for (USceneComponent* Child : Client->GetAttachChildren())
+				if (UStaticMeshComponent* Piece=Cast<UStaticMeshComponent>(Child); Piece && Piece!=HailBoard)
+					Piece->SetVisibility(false,true);
+		}
+	}
 	if (Crates) Crates->SetWorldTransform(Stand);
 	// The sign over the head: "TAXI !" for a client, what to load at a warehouse.
 	const FString Sign = Job == EMFTaxiJob::Passenger ? FString(TEXT("TAXI !"))
@@ -640,7 +672,7 @@ void AMFTaxiService::PickUp()
 		*MFTaxi::Distance(RideDistanceM), Fare, *MFTaxi::Clock(TipTimeS));
 	if (Job == EMFTaxiJob::Passenger)
 	{
-		if (Bike) Bike->SetPassenger(true);
+		if (Bike) Bike->SetPassenger(true,ClientPilotId);
 		if (Garage) Garage->PostNotice(FString::Printf(TEXT("%s MONTE À BORD"), *AMFGrenobleMap::Upper(ClientName)), Terms, MFTaxi::Riding);
 	}
 	else
@@ -840,6 +872,48 @@ void AMFTaxiService::PoliceShakenOff(bool bGaveUp)
 			MFTaxi::Riding);
 	}
 }
+
+#if !UE_BUILD_SHIPPING
+void AMFTaxiService::RunMetaPassengerQA()
+{
+	AMFOpenWorldBike* Bike=GetBike();
+	UMFGarageSubsystem* Garage=GetGarage();
+	const AMFGrenobleMap* Map=GetMap();
+	if (!Bike || !Garage || !Map) return;
+	EndRide(FString(),FString(),FLinearColor::White);
+	const FName Chassis[]={TEXT("beta-rr-80"),TEXT("mbk-stunt-38"),TEXT("booster-pre04-mint"),TEXT("booster-pre04-pearl"),TEXT("booster-post04-orange"),TEXT("suzuki-rm-1991")};
+	static const TCHAR* Roster[]={TEXT("mila"),TEXT("lina"),TEXT("kenzo"),TEXT("tibo"),TEXT("sacha"),TEXT("nours"),TEXT("vivy")};
+	int32 Cases=0,Passed=0;
+	for (FName Id : Chassis)
+	{
+		const UMFBikeDefinition* Def=Garage->GetBikeDefinition(Id);
+		if (!Def) continue;
+		Bike->PreviewBike(*Def);
+		for (const TCHAR* Skin : Roster)
+		{
+			++Cases;
+			if (!NewClient(Bike->GetActorLocation(),0.f,1500.f)) continue;
+			ClientPilotId=FName(Skin);
+			if (IsValid(WaitingMetaClient)) WaitingMetaClient->Destroy();
+			WaitingMetaClient=nullptr;
+			ShowMarker();
+			const bool bWaiting=IsValid(WaitingMetaClient) && !WaitingMetaClient->GetActorEnableCollision() && !WaitingMetaClient->IsHidden();
+			UClass* WaitingClass=bWaiting?WaitingMetaClient->GetClass():nullptr;
+			PickUp();
+			AActor* Rider=Bike->GetTaxiMetaPassengerForQA();
+			const bool bMount=IsValid(Rider) && Rider->GetClass()==WaitingClass && !IsValid(WaitingMetaClient)
+				&& !Rider->GetActorEnableCollision() && Rider->GetAttachParentActor()!=nullptr;
+			NotifyTeleport(true);
+			const bool bClean=!IsValid(Bike->GetTaxiMetaPassengerForQA()) && Phase==EMFTaxiPhase::Off && !IsValid(WaitingMetaClient);
+			const bool bOk=bWaiting && bMount && bClean;
+			Passed+=bOk;
+			UE_LOG(LogTemp,Display,TEXT("Taxi Meta QA: %s %s %s stand=%d aboard=%d cleanup=%d"),
+				*Id.ToString(),Skin,bOk?TEXT("PASS"):TEXT("FAIL"),bWaiting,bMount,bClean);
+		}
+	}
+	UE_LOG(LogTemp,Display,TEXT("Taxi Meta QA verdict: %d/%d"),Passed,Cases);
+}
+#endif
 
 void AMFTaxiService::StartQAClient(bool bAboard, const FString& AtStop)
 {

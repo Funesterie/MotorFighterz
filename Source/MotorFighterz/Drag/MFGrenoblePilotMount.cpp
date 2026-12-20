@@ -65,6 +65,7 @@ namespace MFGrenoblePilotMount
 		{
 			FVector Joint;
 			FQuat EndRotation;
+			bool bNaturalWrist = false;
 		};
 		FVector Mirror(const FVector& V) { return FVector(V.X, -V.Y, V.Z); }
 
@@ -129,7 +130,10 @@ namespace MFGrenoblePilotMount
 			}
 			Local[IA].SetRotation((Basis[IP].GetRotation().Inverse() * QA).GetNormalized());
 			Local[IB].SetRotation((QA.Inverse() * QB).GetNormalized());
-			Local[IC].SetRotation((QB.Inverse() * Guide.EndRotation).GetNormalized());
+			const FQuat WristRotation = Guide.bNaturalWrist
+				? QB * RestLower.Inverse() * ReferenceComponent(Ref, IC).GetRotation()
+				: Guide.EndRotation;
+			Local[IC].SetRotation((QB.Inverse() * WristRotation).GetNormalized());
 			return true;
 		}
 	}
@@ -298,7 +302,7 @@ namespace MFGrenoblePilotMount
 	}
 
 	AActor* Spawn(AActor& Owner, USceneComponent& Parent, FName BodyAsset, FName PilotId,
-		const FVector& RearOrigin, bool bCompact)
+		const FVector& RearOrigin, bool bCompact, ERole Role)
 	{
 		const FRiderSpec* Spec = nullptr;
 		for (const FRiderSpec& R : Cast)
@@ -374,8 +378,53 @@ namespace MFGrenoblePilotMount
 			Original->TickAnimation(0.f, false);
 			Original->RefreshBoneTransforms();
 			Original->SetPlayRate(0.f);
-			const FContact Fit = ContactFor(BodyAsset);
+			FContact Fit = ContactFor(BodyAsset);
 			const FRotator Yaw(0.f, -90.f, 0.f);
+			if (Role == ERole::TaxiWaiting)
+			{
+				const FReferenceSkeleton& Ref=Original->GetSkeletalMeshAsset()->GetRefSkeleton();
+				const int32 Foot=Ref.FindBoneIndex(TEXT("foot_l")), Toe=Ref.FindBoneIndex(TEXT("ball_l"));
+				if (Foot==INDEX_NONE || Toe==INDEX_NONE) { Pilot->Destroy(); return nullptr; }
+				TArray<FTransform> Local=Ref.GetRefBonePose();
+				TArray<FTransform> Basis;
+				Basis.SetNumUninitialized(Local.Num());
+				for (int32 I=0; I<Local.Num(); ++I)
+				{
+					const int32 P=Ref.GetParentIndex(I);
+					Basis[I]=P==INDEX_NONE?Local[I]:Local[I]*Basis[P];
+				}
+				const FVector Forward=(Basis[Toe].GetLocation()-Basis[Foot].GetLocation()).GetSafeNormal2D();
+				for (const bool bLeft : {true,false})
+				{
+					const TCHAR* A=bLeft?TEXT("upperarm_l"):TEXT("upperarm_r");
+					const TCHAR* B=bLeft?TEXT("lowerarm_l"):TEXT("lowerarm_r");
+					const TCHAR* C=bLeft?TEXT("hand_l"):TEXT("hand_r");
+					const int32 IA=Ref.FindBoneIndex(A), IC=Ref.FindBoneIndex(C);
+					if (IA==INDEX_NONE || IC==INDEX_NONE) { Pilot->Destroy(); return nullptr; }
+					const FVector Shoulder=Basis[IA].GetLocation();
+					const FVector Side=(Basis[IC].GetLocation()-Shoulder).GetSafeNormal2D();
+					const FVector Hand=Shoulder+Side*(bLeft?10:29)+Forward*(bLeft?5:21)+FVector(0,0,bLeft?-51:20);
+					const FVector Elbow=Shoulder+Side*24-Forward*12+FVector(0,0,-15);
+					const FQuat Wrist=FQuat::FindBetweenNormals(Side,(Hand-Shoulder).GetSafeNormal())*Basis[IC].GetRotation();
+					if (!Solve(Local,Ref,Basis,A,B,C,Hand,{Elbow,Wrist},&Forward)) { Pilot->Destroy(); return nullptr; }
+				}
+				Pilot->SetActorRelativeRotation(Yaw);
+				const FTransform BodyFrame=Original->GetComponentTransform();
+				const FVector Ball=Frame.InverseTransformPosition(BodyFrame.TransformPosition(Basis[Toe].GetLocation()));
+				Pilot->SetActorRelativeLocation(FVector(0,0,4-Ball.Z));
+				if (!InstallPose(*Original,MoveTemp(Local))) { Pilot->Destroy(); return nullptr; }
+				Pilot->SetActorHiddenInGame(false);
+				UE_LOG(LogTemp,Display,TEXT("Taxi MetaHuman: waiting pilot=%s face=1"),*PilotId.ToString());
+				return Pilot;
+			}
+			if (Role == ERole::TaxiPassenger)
+			{
+				// Rear cushion uses chassis coordinates; feet and hands shift with the pillion, never with the driver mesh.
+				Fit.Seat += FVector(Fit.bFloorboard ? -28 : -32,0,6);
+				Fit.LeftHand = Fit.Seat + FVector(16,-23,10);
+				Fit.LeftFoot = Fit.Seat + FVector(15,Fit.bFloorboard?-20:-25,Fit.bFloorboard?-42:-52);
+				Fit.LeftKnee = Fit.Seat + FVector(24,-23,-13);
+			}
 			const FVector HipBasis = Frame.InverseTransformPosition(Original->GetSocketLocation(Pelvis));
 			const FVector Offset = RearOrigin + Fit.Seat - Yaw.RotateVector(HipBasis);
 			if (Offset.ContainsNaN() || (Offset - RearOrigin).SizeSquared() > FMath::Square(250.f))
@@ -409,9 +458,11 @@ namespace MFGrenoblePilotMount
 				Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 				Mesh->bEnableUpdateRateOptimizations = true;
 			}
-			if (!bCompact)
+			if (!bCompact && Role == ERole::Pilot)
 				Garage38RidingGear::Install(Pilot, Original, PilotId == TEXT("vivy"), !bHasBoots);
-			else
+			if (Role == ERole::TaxiPassenger)
+				UE_LOG(LogTemp,Display,TEXT("Taxi MetaHuman: aboard pilot=%s chassis=%s face=1"),*PilotId.ToString(),*BodyAsset.ToString());
+			if (bCompact)
 			{
 				Pilot->SetActorTickEnabled(false);
 				ApplyCompactLOD(Pilot, false);
@@ -486,7 +537,7 @@ namespace MFGrenoblePilotMount
 				bHands = bFeet = bStraightTorso = true;
 				Tip.Yaw = 180;
 				NewHip = Fit.Seat + FVector(-8,0,3);
-				HandL = NewHip + FVector(-25,32,12); HandR = Mirror(HandL);
+				HandL = NewHip + FVector(-25,18,0); HandR = Mirror(HandL);
 				AnkleL = NewHip + FVector(-17,25,-49); AnkleR = Mirror(AnkleL);
 				FootHintL = NewHip + FVector(-36,22,-18); FootHintR = Mirror(FootHintL);
 				break;
@@ -585,9 +636,12 @@ namespace MFGrenoblePilotMount
 				const TCHAR* C=bLeft?TEXT("hand_l"):TEXT("hand_r");
 				const int32 Upper=Ref.FindBoneIndex(A), End=Ref.FindBoneIndex(C);
 				if (!Basis.IsValidIndex(Upper) || !Basis.IsValidIndex(End)) return false;
-				const FVector Hint=Basis[Upper].GetLocation()+ToMesh.RotateVector(FVector(-.13,bLeft?-.45:.45,-1));
+				const bool bReverse=Pose==EMFRiderPose::ReverseSeat;
+				// Turn the elbow guide with the rider, not the bike. Otherwise the reverse arms fold inwards.
+				const FVector LocalBend=bReverse ? FVector(.40,bLeft?.42:-.42,-1) : FVector(-.13,bLeft?-.45:.45,-1);
+				const FVector Hint=Basis[Upper].GetLocation()+ToMesh.RotateVector(LocalBend);
 				const FQuat Hand=Basis[End].GetRotation();
-				return Solve(Local,Ref,Basis,A,B,C,Point(bLeft?HandL:HandR),{Hint,Hand},&RefForward);
+				return Solve(Local,Ref,Basis,A,B,C,Point(bLeft?HandL:HandR),{Hint,Hand,bReverse},&RefForward);
 			};
 			const auto Foot = [&](bool bLeft)
 			{
@@ -614,7 +668,8 @@ namespace MFGrenoblePilotMount
 					&& (Pose!=EMFRiderPose::NoFooter || Feet>21)
 					&& (Pose!=EMFRiderPose::SeatStand || Seat<5)
 					&& (Pose!=EMFRiderPose::KneeBar || Knees<24)
-					&& (Pose!=EMFRiderPose::ReverseSeat || (FL.Y>14 && FR.Y<-14 && HL.Y>15 && HR.Y<-15));
+					&& (Pose!=EMFRiderPose::ReverseSeat || (FL.Y>14 && FR.Y<-14 && HL.Y>13 && HR.Y<-13
+						&& Pos(TEXT("lowerarm_l"),HipAt).Y>7 && Pos(TEXT("lowerarm_r"),HipAt).Y<-7));
 				UE_LOG(LogTemp,Display,TEXT("Grenoble stunt pose %d %s %s hands=%.1f feet=%.1f target=%.1f knees=%.1f"),
 					int32(Pose),*BodyAsset.ToString(),bPass?TEXT("PASS"):TEXT("FAIL"),Hands,Feet,Seat,Knees);
 			}

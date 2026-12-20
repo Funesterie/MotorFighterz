@@ -63,7 +63,8 @@ public:
 	static constexpr float ComboWindowS = 2.5f;
 	static constexpr int32 MaxMultiplier = 10;
 	static constexpr float MinRollingMps = 4.f;
-	static constexpr float ReverseSeatMinMps = 1.8f;
+	static constexpr float ReverseSeatMinMps = 1.3f;
+	static constexpr float ReverseSeatHoldMps = .7f;
 	static constexpr float WheelieTrickDeg = 15.f;
 	static constexpr float StoppieTrickDeg = 12.f;
 	static constexpr float MinJumpS = 0.5f;

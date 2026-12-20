@@ -93,7 +93,7 @@ EMFTrick FMFTrickSystem::Classify(const FMFTrickInput& In) const
 		if (In.bLeftClick) return EMFTrick::NoFooterAir;
 		return EMFTrick::None;
 	}
-	if (In.bModifier && In.bReverseSeatChord && In.SpeedMps >= ReverseSeatMinMps) return EMFTrick::ReverseSeat;
+	if (In.bModifier && In.bReverseSeatChord && In.SpeedMps >= (Active==EMFTrick::ReverseSeat ? ReverseSeatHoldMps : ReverseSeatMinMps)) return EMFTrick::ReverseSeat;
 	if (In.SpeedMps < MinRollingMps)
 	{
 		return EMFTrick::None;

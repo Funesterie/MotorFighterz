@@ -162,7 +162,9 @@ public:
 	void PreviewBike(const UMFBikeDefinition& Bike);
 
 	/** A taxi client on the back seat. */
-	void SetPassenger(bool bOn);
+	void SetPassenger(bool bOn, FName ClientId = NAME_None);
+	AActor* GetTaxiMetaPassengerForQA() const;
+	FName GetCurrentMountedPilotId() const;
 	bool HasPassenger() const { return bPassenger; }
 
 	/** A delivery: a crate of sugar or herbal tea strapped on the back seat. */
@@ -389,6 +391,7 @@ private:
 	bool bPassenger = false;
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> PassengerMesh;
+	FName PassengerPilotId;
 	bool bCargo = false;
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> CargoMesh;

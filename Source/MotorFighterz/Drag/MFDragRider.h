@@ -82,6 +82,8 @@ public:
 	 * rider uses Djeff's. Ride restores the look's own rider.
 	 */
 	void SetTrickPose(EMFRiderPose Pose);
+	bool SetTaxiMetaPassenger(FName ClientId);
+	AActor* GetTaxiMetaPassenger() const { return TaxiMetaPassenger; }
 
 	UCameraComponent* GetChaseCamera() const { return ChaseCamera; }
 
@@ -148,6 +150,9 @@ private:
 	void ClearGarage38MetaPilot();
 	UPROPERTY(Transient)
 	TObjectPtr<AActor> Garage38MetaPilot;
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> TaxiMetaPassenger;
+	FName TaxiPassengerId, TaxiPassengerChassis;
 	bool bRiderShown = true;
 	void ApplyRiderWardrobe();
 	/** The look's own rider, shown when no trick pose is on. */
