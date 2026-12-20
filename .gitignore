@@ -1,0 +1,14 @@
+Binaries/
+Content/
+DerivedDataCache/
+Intermediate/
+Saved/
+Plugins/
+*.sav
+*.log
+.env*
+.mcp.json
+.cache/
+__pycache__/
+Tools/Grenoble/cache/
+Tools/Grenoble/.venv/

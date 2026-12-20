@@ -1,0 +1,20 @@
+# MotorFighterz — Grenoble
+
+Prototype moto de **Funesterie** sous Unreal Engine 5.9. Grenoble en monde ouvert, huit pilotes, un garage, des courses et le prologue *L’Écho du Garage 38*. Le cycle jour/nuit, les éclairages et les marquages routiers sont intégrés au jeu.
+
+## Jouer
+
+La version Windows, lorsqu’elle est disponible, se trouve dans les [Releases](https://github.com/Funesterie/MotorFighterz/releases). Le bouton GitHub **Code → Download ZIP** n’est pas le jeu : il ne télécharge que le code et les outils publiés ici.
+
+- **R2 + stick droit vers le bas** : wheeling. **L2 + stick droit vers le haut** : stoppie. L2 seul freine normalement.
+- **Start / M** : carte. **Triangle / R** : téléportation depuis la carte.
+- Au Garage 38, **Carré / V** : choisir le pilote de la moto équipée.
+
+## Ce dépôt
+
+Instantané du code C++ du jeu, de sa configuration et des générateurs de Grenoble. L’historique de travail, les sauvegardes, les caches, les outils de contrôle de l’éditeur et les fichiers sources d’assets Fab ne sont pas inclus. Il faut Unreal Engine 5.9, les assets de projet acquis séparément et les données de carte pour reconstruire le jeu. Un clone seul n’est pas un projet complet prêt à compiler et jouer.
+
+[Crédits et licences tierces](CREDITS.md). Les conditions des éléments tiers restent séparées ; publier ce dépôt ne change pas leurs licences ni ne confère une licence générale sur le jeu.
+
+Prototype indépendant, sans affiliation ni parrainage des constructeurs, commerces ou réseaux reconnaissables en jeu. Les véhicules et signalisations du jeu sont des interprétations, pas des répliques officielles. La carte ne doit pas servir à la navigation réelle.
+
