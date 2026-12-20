@@ -66,6 +66,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ride")
 	float GetAirTime() const { return bAirborne ? AirTimeS : 0.f; }
 	UFUNCTION(BlueprintPure, Category = "Ride")
+	FString GetRadioDisplayText() const;
 	FString GetTrickName() const { return FMFTrickSystem::TrickName(Tricks.GetTrick(), Tricks.IsOnWheelie()); }
 	UFUNCTION(BlueprintPure, Category = "Ride")
 	int64 GetTrickScore() const { return Tricks.GetTotalScore(); }
@@ -85,6 +86,9 @@ public:
 	AActor* GetGarage38MetaPilotForQA() const;
 	FName GetMountedMetaHumanPilotIdForQA() const;
 	FName GetBikeVisualIdentityForQA() const;
+	class UMFLocalRadioComponent* GetRadioForQA() const { return LocalRadio; }
+	bool HasEngineAudioForQA() const;
+	float GetArrowSteerForQA() const { return float(bArrowRight) - float(bArrowLeft); }
 	/** Seed rolling speed only; QA supplies actual PlayerController inputs. */
 	void SetLiftTestSpeedForQA(float SpeedMps) { Dynamics.SetSpeed(SpeedMps); }
 #endif
@@ -167,7 +171,7 @@ public:
 
 	/** While locked the bike ignores the rider (countdowns). */
 	UFUNCTION(BlueprintCallable, Category = "Ride")
-	void SetControlsLocked(bool bLocked) { bControlsLocked = bLocked; if (bLocked) ResetLiftShortcut(); }
+	void SetControlsLocked(bool bLocked) { bControlsLocked = bLocked; if (bLocked) { ResetLiftShortcut(); CancelPadRadioPress(); } }
 
 	const FMFBikeStats& GetStats() const { return Dynamics.GetStats(); }
 
@@ -227,6 +231,8 @@ protected:
 	TObjectPtr<UAudioComponent> EngineHighAudio;
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> MusicAudio;
+	UPROPERTY(Transient)
+	TObjectPtr<class UMFLocalRadioComponent> LocalRadio;
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> NitroAudio;
 	UPROPERTY(Transient)
@@ -297,6 +303,11 @@ private:
 	void LeftReleased() { bKeyLeft = false; }
 	void RightPressed();
 	void RightReleased() { bKeyRight = false; }
+	void ArrowPressed(int32 Direction);
+	void ArrowLeftPressed() { ArrowPressed(-1); }
+	void ArrowRightPressed() { ArrowPressed(1); }
+	void ArrowLeftReleased() { bArrowLeft = false; }
+	void ArrowRightReleased() { bArrowRight = false; }
 	void NitroPressed();
 	void NitroReleased() { bKeyNitro = false; }
 	void PadThrottle(float Value) { PadThrottleValue = Value; }
@@ -306,6 +317,15 @@ private:
 	void PadRiderLean(float Value) { PadRiderLeanValue = Value; }
 	void UpdateLiftShortcut();
 	void ResetLiftShortcut();
+	void ToggleRadio();
+	void NextRadioStation();
+	bool CanUsePadRadio() const;
+	void PadRadioUpPressed();
+	void PadRadioUpReleased();
+	void PadRadioLeftPressed();
+	void PadRadioRightPressed();
+	void CancelPadRadioPress() { PadRadioUpS = -1.; }
+	double PadRadioUpS = -1.;
 	void StuntPressed();
 	void StuntReleased() { bKeyStunt = false; }
 	void RiderForwardPressed() { bRiderForward = true; }
@@ -408,6 +428,8 @@ private:
 	bool bKeyRearBrake = false;
 	bool bKeyLeft = false;
 	bool bKeyRight = false;
+	bool bArrowLeft = false;
+	bool bArrowRight = false;
 	bool bKeyNitro = false;
 	bool bKeyStunt = false;
 	bool bRiderForward = false;

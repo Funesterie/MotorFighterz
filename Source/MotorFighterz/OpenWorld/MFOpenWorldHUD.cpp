@@ -156,16 +156,19 @@ void AMFOpenWorldHUD::DrawHUD()
 	}
 
 	// Controls, bottom left.
-	const float HelpY = SY - Margin - 160.f * FontU;
+	const float HelpY = SY - Margin - 208.f * FontU;
 	const float HelpW = FMath::Min(1100.f*FontU,X-Margin-12.f);
-	DrawRect(MFOpenHud::Panel, Margin, HelpY, HelpW, 160.f * FontU);
+	DrawRect(MFOpenHud::Panel, Margin, HelpY, HelpW, 208.f * FontU);
 	const float HelpScale=FMath::Min(FontU,HelpW/1100.f);
-	DrawText(TEXT("Z/W gaz · Q/D tourner · S frein/recul · Ctrl/F avant · Espace arrière"),MFOpenHud::Text,Margin+12.f*FontU,HelpY+7.f*FontU,Small,HelpScale);
+	DrawText(TEXT("Z/W gaz · Q/D ou ←/→ tourner · S frein/recul · Ctrl/F avant · Espace arrière"),MFOpenHud::Text,Margin+12.f*FontU,HelpY+7.f*FontU,Small,HelpScale);
 	DrawText(TEXT("PS4 : R2 gaz · stick tourner · L2 avant · Carré arrière · L1 recul"),MFOpenHud::Text,Margin+12.f*FontU,HelpY+31.f*FontU,Small,HelpScale);
-	DrawText(TEXT("E/Croix : action · G : garage · M/Start : carte · R/Triangle : téléportation · H/Share : duels"),MFOpenHud::Dim,Margin+12.f*FontU,HelpY+55.f*FontU,Small,HelpScale);
+	DrawText(TEXT("E/Croix : action · G : garage · M/Start : carte · R clavier / Triangle–Y manette : TP · H/Share : duels"),MFOpenHud::Dim,Margin+12.f*FontU,HelpY+55.f*FontU,Small,HelpScale);
 	DrawText(TEXT("Wheeling : R2 + stick droit bas (Z/W + K) | Stoppie : L2 + stick droit haut (F + I)"),MFOpenHud::Nitro,Margin+12.f*FontU,HelpY+79.f*FontU,Small,HelpScale);
 	DrawText(TEXT("En wheeling : R1 + droite = genou, gauche = highchair | En l'air : R1 + stick, relâcher avant le sol"),MFOpenHud::Nitro,Margin+12.f*FontU,HelpY+103.f*FontU,Small,HelpScale);
-	DrawText(TEXT("L3 pieds | R3 mains | L3+R3 debout | Clavier : T pour les figures, U/O pour pieds/mains"),MFOpenHud::Nitro,Margin+12.f*FontU,HelpY+127.f*FontU,Small,HelpScale);
+	DrawText(TEXT("L3 pieds | R3 mains | L3+R3 debout | T figures, U/O pieds/mains | Alt gauche + ←/→ : pistes radio"),MFOpenHud::Nitro,Margin+12.f*FontU,HelpY+127.f*FontU,Small,HelpScale);
+	DrawText(Bike->GetRadioDisplayText(), MFOpenHud::Text, Margin+12.f*FontU, HelpY+151.f*FontU, Small, HelpScale);
+	DrawText(TEXT("Radio manette en balade : ↑ activer/pause · ↑ maintenu 0,65 s station · ←/→ piste"),
+		MFOpenHud::Dim, Margin+12.f*FontU, HelpY+175.f*FontU, Small, HelpScale);
 
 	// Trick score, under the bike panel.
 	const FMFTrickSystem& Tricks = Bike->GetTricks();

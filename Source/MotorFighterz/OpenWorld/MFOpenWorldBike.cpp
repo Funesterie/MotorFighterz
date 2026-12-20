@@ -18,6 +18,7 @@
 #include "MFGrenobleGameMode.h"
 #include "MFDragRider.h"
 #include "MFGarageSubsystem.h"
+#include "MFLocalRadioComponent.h"
 #include "MFRaceDirector.h"
 #include "MFCityGarage.h"
 #include "MFStreetRacers.h"
@@ -91,6 +92,7 @@ AMFOpenWorldBike::AMFOpenWorldBike()
 	MusicAudio->SetupAttachment(Collision);
 	MusicAudio->bAutoActivate = false;
 	MusicAudio->bAllowSpatialization = false;
+	LocalRadio = CreateDefaultSubobject<UMFLocalRadioComponent>(TEXT("LocalRadio"));
 	NitroAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("NitroAudio"));
 	NitroAudio->SetupAttachment(Collision);
 	NitroAudio->bAutoActivate = false;
@@ -133,12 +135,7 @@ void AMFOpenWorldBike::BeginPlay()
 		EngineHighAudio->SetVolumeMultiplier(0.f);
 		EngineHighAudio->Play();
 	}
-	if (MusicAudio)
-	{
-		MusicAudio->SetSound(LoadLoop(TEXT("/Game/MotorFighterz/Audio/MF_EpicRide.MF_EpicRide")));
-		MusicAudio->SetVolumeMultiplier(0.32f);
-		MusicAudio->Play();
-	}
+	if (LocalRadio) LocalRadio->SetChannel(MusicAudio);
 	if (NitroAudio)
 	{
 		NitroAudio->SetSound(LoadObject<USoundWave>(nullptr, TEXT("/Game/MotorFighterz/Audio/MF_AirNitroBurst.MF_AirNitroBurst")));
@@ -554,6 +551,8 @@ void AMFOpenWorldBike::RespawnPressed()
 
 void AMFOpenWorldBike::OpenTeleportMenu()
 {
+	CancelPadRadioPress();
+	bArrowLeft = bArrowRight = false;
 	bTeleportMenu=true;
 	ResetLiftShortcut();
 	bTeleportDestinationBlocked=false;
@@ -699,6 +698,8 @@ void AMFOpenWorldBike::RescueToNearestPlace()
 
 void AMFOpenWorldBike::SetGarageView(bool bOpen)
 {
+	CancelPadRadioPress();
+	bArrowLeft = bArrowRight = false;
 	bGarageView=bOpen;
 	if (bOpen) ResetLiftShortcut();
 	bControlsLocked=bOpen;
@@ -727,6 +728,7 @@ void AMFOpenWorldBike::SetGaragePilotPickerView(bool bOpen)
 
 void AMFOpenWorldBike::ToggleCityPlan()
 {
+	bArrowLeft = bArrowRight = false;
 	const auto* StoryMode = GetWorld()->GetAuthGameMode<AMFGrenobleGameMode>();
 	if (!bCityPlan && StoryMode && StoryMode->Garage38Modal()) return;
 	APlayerController* PC = Cast<APlayerController>(GetController());
@@ -746,6 +748,7 @@ void AMFOpenWorldBike::ToggleCityPlan()
 	{
 		if (GetWorld()->IsPaused() || !PC->SetPause(true)) return;
 		bCityPlan = true;
+		CancelPadRadioPress();
 		ResetLiftShortcut();
 		bRaceAbandonArmed = false;
 		CityZoom = CityLayer = 0;
@@ -805,6 +808,25 @@ void AMFOpenWorldBike::BrakePressed() { if(bTeleportMenu) TeleportMove(1); else 
 void AMFOpenWorldBike::PadReversePressed() { if(bTeleportMenu) TeleportSwitchTab(-1); else if(bGarageView) PreviousCategory(); else bKeyBrake=true; }
 void AMFOpenWorldBike::LeftPressed() { if (auto* StoryMode = GetWorld()->GetAuthGameMode<AMFGrenobleGameMode>(); StoryMode && StoryMode->Garage38Input(-1)) return; if(bTeleportMenu) TeleportSwitchTab(-1); else if(bGarageView) MenuLeft(); else bKeyLeft=true; }
 void AMFOpenWorldBike::RightPressed() { if (auto* StoryMode = GetWorld()->GetAuthGameMode<AMFGrenobleGameMode>(); StoryMode && StoryMode->Garage38Input(1)) return; if(bTeleportMenu) TeleportSwitchTab(1); else if(bGarageView) MenuRight(); else bKeyRight=true; }
+void AMFOpenWorldBike::ArrowPressed(int32 Direction)
+{
+	// Menus always win, even with Alt held. Story/startup owns arrow navigation before riding.
+	const auto* Story = GetWorld()->GetAuthGameMode<AMFGrenobleGameMode>();
+	if (bCityPlan || bTeleportMenu || bGarageView || (Story && Story->Garage38Modal()))
+	{
+		if (Direction < 0) MenuLeft(); else MenuRight();
+		return;
+	}
+	if (bControlsLocked || GetWorld()->IsPaused()) return;
+	const auto* PC = Cast<APlayerController>(GetController());
+	if (PC && PC->IsInputKeyDown(EKeys::LeftAlt))
+	{
+		if (LocalRadio) LocalRadio->SkipTrack(Direction);
+		return;
+	}
+	if (Direction < 0) bArrowLeft = true; else bArrowRight = true;
+}
+
 void AMFOpenWorldBike::MenuUp() { if (bCityPlan) { PlanIn(); return; } if(bTeleportMenu) { TeleportMove(-1); return; } if(auto* G=MFOpenWorld::FindWorkshop(GetWorld(),GetActorLocation(),true)) G->NavigatePart(-1); }
 void AMFOpenWorldBike::MenuDown()
 { if (bCityPlan) { PlanOut(); return; }
@@ -851,14 +873,15 @@ void AMFOpenWorldBike::SetupPlayerInputComponent(UInputComponent* Input)
 	Hold(EKeys::SpaceBar,&AMFOpenWorldBike::RearBrakePressed,&AMFOpenWorldBike::RearBrakeReleased);
 	Hold(EKeys::Gamepad_FaceButton_Left,&AMFOpenWorldBike::PadGaragePilotOrBrakePressed,&AMFOpenWorldBike::RearBrakeReleased);
 	Input->BindKey(EKeys::V,IE_Pressed,this,&AMFOpenWorldBike::GaragePilotPressed);
-	for (const FKey& Key : { EKeys::A, EKeys::Q, EKeys::Left })
-	{
+	Input->BindKey(EKeys::Y, IE_Pressed, this, &AMFOpenWorldBike::ToggleRadio);
+	Input->BindKey(EKeys::F7, IE_Pressed, this, &AMFOpenWorldBike::NextRadioStation);
+	for (const FKey& Key : { EKeys::A, EKeys::Q })
 		Hold(Key, &AMFOpenWorldBike::LeftPressed, &AMFOpenWorldBike::LeftReleased);
-	}
-	for (const FKey& Key : { EKeys::D, EKeys::Right })
-	{
-		Hold(Key, &AMFOpenWorldBike::RightPressed, &AMFOpenWorldBike::RightReleased);
-	}
+	Hold(EKeys::D, &AMFOpenWorldBike::RightPressed, &AMFOpenWorldBike::RightReleased);
+	Input->BindKey(EKeys::Left, IE_Pressed, this, &AMFOpenWorldBike::ArrowLeftPressed).bExecuteWhenPaused = true;
+	Input->BindKey(EKeys::Right, IE_Pressed, this, &AMFOpenWorldBike::ArrowRightPressed).bExecuteWhenPaused = true;
+	Input->BindKey(EKeys::Left, IE_Released, this, &AMFOpenWorldBike::ArrowLeftReleased).bExecuteWhenPaused = true;
+	Input->BindKey(EKeys::Right, IE_Released, this, &AMFOpenWorldBike::ArrowRightReleased).bExecuteWhenPaused = true;
 	for (const FKey& Key : { EKeys::LeftShift, EKeys::N })
 	{
 		Hold(Key, &AMFOpenWorldBike::NitroPressed, &AMFOpenWorldBike::NitroReleased);
@@ -909,14 +932,12 @@ void AMFOpenWorldBike::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::End,IE_Pressed,this,&AMFOpenWorldBike::PlanNext).bExecuteWhenPaused = true;
 	for (const FKey& Key : { EKeys::G,EKeys::BackSpace })
 		Input->BindKey(Key,IE_Pressed,this,&AMFOpenWorldBike::GaragePressed);
-	for (const FKey& Key : { EKeys::Gamepad_DPad_Up })
-		Input->BindKey(Key,IE_Pressed,this,&AMFOpenWorldBike::MenuUp).bExecuteWhenPaused = true;
+	Input->BindKey(EKeys::Gamepad_DPad_Up, IE_Pressed, this, &AMFOpenWorldBike::PadRadioUpPressed).bExecuteWhenPaused = true;
+	Input->BindKey(EKeys::Gamepad_DPad_Up, IE_Released, this, &AMFOpenWorldBike::PadRadioUpReleased).bExecuteWhenPaused = true;
 	for (const FKey& Key : { EKeys::Gamepad_DPad_Down })
 		Input->BindKey(Key,IE_Pressed,this,&AMFOpenWorldBike::MenuDown).bExecuteWhenPaused = true;
-	for (const FKey& Key : { EKeys::Gamepad_DPad_Left })
-		Input->BindKey(Key,IE_Pressed,this,&AMFOpenWorldBike::MenuLeft).bExecuteWhenPaused = true;
-	for (const FKey& Key : { EKeys::Gamepad_DPad_Right })
-		Input->BindKey(Key,IE_Pressed,this,&AMFOpenWorldBike::MenuRight).bExecuteWhenPaused = true;
+	Input->BindKey(EKeys::Gamepad_DPad_Left, IE_Pressed, this, &AMFOpenWorldBike::PadRadioLeftPressed).bExecuteWhenPaused = true;
+	Input->BindKey(EKeys::Gamepad_DPad_Right, IE_Pressed, this, &AMFOpenWorldBike::PadRadioRightPressed).bExecuteWhenPaused = true;
 	Input->BindKey(EKeys::Tab,IE_Pressed,this,&AMFOpenWorldBike::NextCategory);
 	Input->BindKey(EKeys::F5, IE_Pressed, this, &AMFOpenWorldBike::RestartRacePressed);
 }
@@ -1038,7 +1059,7 @@ FMFFreeRideInput AMFOpenWorldBike::ComposeInput() const
 		Input.Brake = bKeyBrake ? 1.f : 0.f;
 		Input.FrontBrake=FMath::Max(bKeyFrontBrake?1.f:0.f,PadBrakeValue);
 		Input.RearBrake=bKeyRearBrake?1.f:0.f;
-		const float KeySteer = (bKeyRight ? 1.f : 0.f) - (bKeyLeft ? 1.f : 0.f);
+		const float KeySteer = ((bKeyRight || bArrowRight) ? 1.f : 0.f) - ((bKeyLeft || bArrowLeft) ? 1.f : 0.f);
 		Input.Steer = FMath::Clamp(KeySteer + PadSteerValue, -1.f, 1.f);
 		Input.bNitro = bKeyNitro;
 		Input.bStunt = bKeyStunt;
@@ -1180,6 +1201,7 @@ void AMFOpenWorldBike::Tick(float DeltaS)
 
 	// Tricks read the pad against the bike as it is now, so a pose that holds the wheelie takes
 	// over in this very frame, before the dynamics would let the front wheel drop (low frame rates).
+	if (PadRadioUpS >= 0. && !CanUsePadRadio()) CancelPadRadioPress();
 	UpdateLiftShortcut();
 	UpdateTricks(DeltaS);
 	Dynamics.Step(ComposeInput(), DeltaS);
@@ -1249,20 +1271,80 @@ void AMFOpenWorldBike::UpdateRideAudio(float DeltaS)
 		EngineHighAudio->SetPitchMultiplier(FMath::Lerp(0.98f, bNitroActive ? 1.48f : 1.36f,
 			FMath::Clamp((Rpm - 0.42f) / 0.72f, 0.f, 1.f)));
 	}
-	if (MusicAudio)
-	{
-		bool bOfficialRace = false;
-		if (TActorIterator<AMFRaceDirector> Director(GetWorld()); Director)
-		{
-			const EMFRacePhase Phase = Director->GetPhase();
-			bOfficialRace = Phase == EMFRacePhase::Countdown || Phase == EMFRacePhase::Racing;
-		}
-		// The street stays mostly raw: engine and city take the foreground. Keep score tucked
-		// underneath and only lift it slightly for an organized race or the garage.
-		const float TargetVolume = bGarageView ? 0.055f : (bOfficialRace ? 0.14f : 0.025f);
-		MusicAudio->SetVolumeMultiplier(FMath::FInterpTo(MusicAudio->VolumeMultiplier, TargetVolume, DeltaS, 2.5f));
-	}
 }
+
+void AMFOpenWorldBike::ToggleRadio()
+{
+	if (LocalRadio && !bControlsLocked && !bCityPlan && !bTeleportMenu) LocalRadio->Toggle();
+}
+
+void AMFOpenWorldBike::NextRadioStation()
+{
+	if (LocalRadio && !bControlsLocked && !bCityPlan && !bTeleportMenu) LocalRadio->NextStation();
+}
+
+bool AMFOpenWorldBike::CanUsePadRadio() const
+{
+	if (!LocalRadio || !GetWorld() || GetWorld()->IsPaused() || bControlsLocked || bCityPlan
+		|| bTeleportMenu || bGarageView || bAirborne || KnockDownS > 0.f
+		|| bKeyStunt || bLeftClick || bRightClick
+		|| Dynamics.GetWheelieDeg() > 8.f || Dynamics.GetStoppieDeg() > 8.f)
+	{
+		return false;
+	}
+	if (const auto* Story = GetWorld()->GetAuthGameMode<AMFGrenobleGameMode>(); Story && (Story->Garage38Modal() || Story->Garage38Racing()))
+	{
+		return false;
+	}
+	TActorIterator<AMFRaceDirector> Director(GetWorld());
+	return !Director || Director->GetPhase() == EMFRacePhase::Idle;
+}
+
+void AMFOpenWorldBike::PadRadioUpPressed()
+{
+	CancelPadRadioPress();
+	if (!CanUsePadRadio())
+	{
+		MenuUp();
+		return;
+	}
+	PadRadioUpS = FPlatformTime::Seconds();
+}
+
+void AMFOpenWorldBike::PadRadioUpReleased()
+{
+	const double PressedAt = PadRadioUpS;
+	CancelPadRadioPress();
+	// Menu navigation takes effect only at press. A hold started in a menu never tunes on release.
+	if (PressedAt < 0. || !CanUsePadRadio()) return;
+	if (FPlatformTime::Seconds() - PressedAt >= .65) LocalRadio->NextStation();
+	else LocalRadio->Toggle();
+}
+
+void AMFOpenWorldBike::PadRadioLeftPressed()
+{
+	if (CanUsePadRadio()) LocalRadio->SkipTrack(-1);
+	else MenuLeft();
+}
+
+void AMFOpenWorldBike::PadRadioRightPressed()
+{
+	if (CanUsePadRadio()) LocalRadio->SkipTrack(1);
+	else MenuRight();
+}
+
+FString AMFOpenWorldBike::GetRadioDisplayText() const
+{
+	return LocalRadio ? LocalRadio->GetDisplayText() : FString();
+}
+
+#if !UE_BUILD_SHIPPING
+bool AMFOpenWorldBike::HasEngineAudioForQA() const
+{
+	return EngineIdleAudio && EngineIdleAudio->Sound && EngineIdleAudio->IsPlaying()
+		&& EngineMidAudio && EngineMidAudio->Sound && MusicAudio && EngineIdleAudio != MusicAudio;
+}
+#endif
 
 void AMFOpenWorldBike::FitBikeBox(const FMFBikeLook& Look)
 {

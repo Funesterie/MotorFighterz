@@ -24,3 +24,10 @@ Epic Games : [City Sample Buildings](https://www.fab.com/listings/008fe959-5511-
 - reg7783, [relâchement d’air, n° 131302](https://freesound.org/people/reg7783/sounds/131302/), CC0 ; extrait et fondu.
 - loganzsound, [dérapage, n° 774265](https://freesound.org/people/loganzsound/sounds/774265/), CC0 ; extrait et fondu.
 
+
+## Radio NOSSEN (pack facultatif)
+
+- Ferraille et Neurones (11 titres) — Cellauro Jeffrey ; « L’odeur du neuf » : Vivy. [Édition de référence](https://music.apple.com/fr/album/ferraille-et-neurones/6817705209).
+- NOSSEN V5 (35 titres) — catalogue NOSSEN / Funesterie, dans l’ordre et sous les titres de la sortie officielle. [Édition de référence](https://music.amazon.ca/tracks/B0HJH4CKCH).
+
+Les fichiers du pack sont distribués avec l’autorisation du porteur du projet pour la radio de MotorFighterz. L’accès gratuit au jeu ne constitue pas une licence de redistribution ou de réutilisation indépendante des morceaux.

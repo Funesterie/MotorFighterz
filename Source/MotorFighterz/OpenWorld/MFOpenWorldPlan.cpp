@@ -145,6 +145,13 @@ void AMFOpenWorldHUD::CheckRaceAbandonInput(const AMFOpenWorldBike& Bike, bool b
 void AMFOpenWorldHUD::CheckPlanInput(const AMFOpenWorldBike& Bike)
 {
 #if !UE_BUILD_SHIPPING
+	static FString RadioQA;
+	static const bool bRadioQA = FParse::Value(FCommandLine::Get(), TEXT("GrenobleRadioQA="), RadioQA);
+	if (bRadioQA)
+	{
+		CheckLocalRadioQA(Bike, RadioQA);
+		return;
+	}
 	static const bool bLiftQA = FParse::Param(FCommandLine::Get(), TEXT("GrenobleDirectionalLiftQA"));
 	if (bLiftQA)
 	{

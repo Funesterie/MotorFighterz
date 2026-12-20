@@ -34,6 +34,12 @@ private:
 	int32 AbandonTestStats = 0;
 	float AbandonTestBest = 0.f;
 	FVector AbandonTestPosition = FVector::ZeroVector;
+	void CheckLocalRadioQA(const class AMFOpenWorldBike& Bike, const FString& Mode);
+	void CheckControllerRadioQA(const class AMFOpenWorldBike& Bike);
+	int32 RadioQAStep = 0;
+	double RadioQANext = 0.;
+	double RadioQADeadline = 0.;
+	int64 RadioQABytes = 0;
 	void CheckDirectionalLiftQA(const class AMFOpenWorldBike& Bike);
 	int32 LiftQACase = 0;
 	int32 LiftQAPhase = 0;
