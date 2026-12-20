@@ -58,6 +58,12 @@ Le retour au checkpoint se fait **en course, hors duel et à 10 km/h maximum**, 
 | Modificateur des figures avancées | Maintenir T | Maintenir RB | Maintenir R1 |
 | Orienter le pilote ou la figure | I / K (avant / arrière), J / L (gauche / droite) | Stick droit | Stick droit |
 | Clics de sticks pour les poses | U / O | Cliquer le stick gauche / droit (LS / RS) | L3 / R3 |
+| Sans les mains (en roulant) | Maintenir O | Maintenir RS | Maintenir R3 |
+| Sans les pieds (en roulant) | Maintenir U | Maintenir LS | Maintenir L3 |
+| Debout sur la selle (en roulant) | U + O | LS + RS | L3 + R3 |
+| Genoux au guidon (en wheeling) | T + L | RB + stick droit → | R1 + stick droit → |
+| Highchair (en wheeling) | T + J | RB + stick droit ← | R1 + stick droit ← |
+| Assis à l'envers (en roulant) | T + F + Z (ou W) | RB + LT + RT | R1 + L2 + R2 |
 
 Pour les raccourcis wheeling/stoppie, laissez le modificateur de figures relâché et évitez le frein arrière. Le frein avant seul ne lève pas l’arrière. Après une chute, un saut ou un menu, revenez au neutre avant de refaire la combinaison.
 
@@ -71,4 +77,4 @@ Pour les raccourcis wheeling/stoppie, laissez le modificateur de figures relâch
 
 À la manette, les raccourcis de radio sont réservés à la **balade libre**. En course, en duel et dans les menus (carte, garage, destinations, prologue), les commandes habituelles gardent la priorité. La flèche ↓ de la croix directionnelle ne commande pas la radio.
 
-La radio est éteinte au lancement. Le pack facultatif MotorFighterz-Radio-NOSSEN.zip contient Ferraille et Neurones (11 titres) et NOSSEN V5 (35 titres). Extraire le pack au même endroit que les ZIP Windows. Une fois extrait, il fonctionne hors ligne. Les fichiers d’une station dans le dossier du profil remplacent ceux de cette station dans le pack ; voir RADIO-PERSONNELLE.md pour les formats et emplacements. Changer de piste ou de station pendant la pause ne rallume pas la radio. Le titre s’affiche en bas de l’écran.
+La radio est réglée à 40 % et éteinte au lancement. Le pack facultatif MotorFighterz-Radio-NOSSEN.zip contient Ferraille et Neurones (11 titres) et NOSSEN V5 (35 titres). Extraire le pack au même endroit que les ZIP Windows. Une fois extrait, il fonctionne hors ligne. Les fichiers d’une station dans le dossier du profil remplacent ceux de cette station dans le pack ; voir RADIO-PERSONNELLE.md pour les formats et emplacements. Changer de piste ou de station pendant la pause ne rallume pas la radio. Le titre s’affiche en bas de l’écran.

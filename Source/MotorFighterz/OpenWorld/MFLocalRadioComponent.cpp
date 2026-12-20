@@ -58,7 +58,7 @@ namespace MFLocalRadio
 		}
 		return !Lines.IsEmpty();
 	}
-	constexpr float Gain = 0.19f;
+	constexpr float Gain = 0.40f;
 	constexpr int32 BufferFloorMS = 380;
 	constexpr int32 RefillMS = 740;
 	constexpr float FinishTailS = 0.105f;
@@ -122,7 +122,11 @@ UMFLocalRadioComponent::UMFLocalRadioComponent()
 void UMFLocalRadioComponent::SetChannel(UAudioComponent* NewChannel)
 {
 	Channel = NewChannel;
-	if (Channel) Channel->SetVolumeMultiplier(MFLocalRadio::Gain);
+	if (Channel)
+	{
+		Channel->SetVolumeMultiplier(MFLocalRadio::Gain);
+		UE_LOG(LogTemp, Display, TEXT("Garage38 radio: channel gain %.2f"), Channel->VolumeMultiplier);
+	}
 	DiscoverStations();
 }
 

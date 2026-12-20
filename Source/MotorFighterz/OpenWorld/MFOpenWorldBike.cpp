@@ -1073,6 +1073,14 @@ FMFFreeRideInput AMFOpenWorldBike::ComposeInput() const
 		}
 	}
 	Input.bAirborne = bAirborne;
+	// The three-button chord coasts on level ground instead of braking and accelerating at once.
+	if (!bAirborne && Dynamics.GetSpeedMps() >= FMFTrickSystem::MinRollingMps
+		&& ComposeTrickInput().bReverseSeatChord)
+	{
+		Input.Throttle = Input.FrontBrake = 0.f;
+		Input.bStunt = Input.bNitro = false;
+		Input.RiderPitch = Input.RiderLean = 0.f;
+	}
 	Input.bHoldWheelie = Tricks.HoldsWheelie();
 	if (Tricks.UsesStick())
 	{
@@ -1102,6 +1110,7 @@ FMFTrickInput AMFOpenWorldBike::ComposeTrickInput() const
 		Input.StickY = DebugInput.RiderPitch;
 		Input.bLeftClick = bDebugLeftClick;
 		Input.bRightClick = bDebugRightClick;
+		Input.bReverseSeatChord = !bAirborne && Input.bModifier && DebugInput.Throttle > .55f && DebugInput.FrontBrake > .55f;
 		return Input;
 	}
 	Input.bModifier = bKeyStunt;
@@ -1109,6 +1118,8 @@ FMFTrickInput AMFOpenWorldBike::ComposeTrickInput() const
 	Input.StickX = FMath::Clamp(PadRiderLeanValue + (bRiderRight?1.f:0.f) - (bRiderLeft?1.f:0.f),-1.f,1.f);
 	Input.bLeftClick = bLeftClick;
 	Input.bRightClick = bRightClick;
+	Input.bReverseSeatChord = !bAirborne && Input.bModifier
+		&& ((PadThrottleValue > .55f && PadBrakeValue > .55f) || (bKeyThrottle && bKeyFrontBrake));
 	return Input;
 }
 

@@ -1,5 +1,6 @@
 #include "MFGrenoblePilotMount.h"
 #include "MFGrenobleMountedAnimInstance.h"
+#include "MFTrickSystem.h"
 
 #include "Animation/AnimSequence.h"
 #include "Components/LODSyncComponent.h"
@@ -425,4 +426,202 @@ namespace MFGrenoblePilotMount
 		}
 		return Try(TEXT("/Game/MotorFighterz/Art/PilotesGrenoble"), false);
 	}
+
+	bool ApplyTrickPose(AActor& Pilot, const USceneComponent& Chassis, FName BodyAsset, EMFRiderPose Pose)
+	{
+		TInlineComponentArray<USkeletalMeshComponent*> Meshes(&Pilot);
+		for (USkeletalMeshComponent* Body : Meshes)
+		{
+			auto* Mounted = ::Cast<UMFGrenobleMountedAnimInstance>(Body->GetAnimInstance());
+			if (!Mounted || !Body->GetSkeletalMeshAsset()) continue;
+			TArray<FTransform> Local = Mounted->CopyMountedPose();
+			const FReferenceSkeleton& Ref = Body->GetSkeletalMeshAsset()->GetRefSkeleton();
+			if (Local.Num() != Ref.GetNum()) continue;
+			if (Pose == EMFRiderPose::Ride)
+			{
+				Mounted->BlendMountedPose(MoveTemp(Local));
+				return true;
+			}
+			const int32 Hip = Ref.FindBoneIndex(TEXT("pelvis"));
+			if (Hip <= 0) continue;
+			TArray<FTransform> Basis;
+			Basis.SetNumUninitialized(Local.Num());
+			const auto Gather = [&]()
+			{
+				for (int32 I = 0; I < Local.Num(); ++I)
+				{
+					const int32 Parent = Ref.GetParentIndex(I);
+					Basis[I] = Parent == INDEX_NONE ? Local[I] : Local[I] * Basis[Parent];
+				}
+			};
+			Gather();
+			const FContact Fit = ContactFor(BodyAsset);
+			const FTransform Frame = Chassis.GetComponentTransform(), Mesh = Body->GetComponentTransform();
+			const FQuat ToMesh = Mesh.GetRotation().Inverse() * Frame.GetRotation();
+			const auto Point = [&](FVector P) { return Mesh.InverseTransformPosition(Frame.TransformPosition(P)); };
+			const auto OnBike = [&](FVector P) { return Frame.InverseTransformPosition(Mesh.TransformPosition(P)); };
+			const auto Pos = [&](const TCHAR* Name, FVector Fallback)
+			{
+				const int32 I = Ref.FindBoneIndex(Name);
+				return Basis.IsValidIndex(I) ? OnBike(Basis[I].GetLocation()) : Fallback;
+			};
+			const FVector HipAt = OnBike(Basis[Hip].GetLocation());
+			const FVector WristL = Pos(TEXT("hand_l"), Fit.LeftHand), WristR = Pos(TEXT("hand_r"), Mirror(Fit.LeftHand));
+			const FVector FootL = Pos(TEXT("foot_l"), Fit.LeftFoot), FootR = Pos(TEXT("foot_r"), Mirror(Fit.LeftFoot));
+			const FVector ShoulderL = Pos(TEXT("upperarm_l"), HipAt + FVector(0,-18,45));
+			const FVector ShoulderR = Pos(TEXT("upperarm_r"), HipAt + FVector(0,18,45));
+			const auto Limb = [&](const TCHAR* A, const TCHAR* B, const TCHAR* C)
+			{
+				return FVector::Dist(Pos(A,HipAt), Pos(B,HipAt)) + FVector::Dist(Pos(B,HipAt), Pos(C,HipAt));
+			};
+			const double Leg = FMath::Clamp(Limb(TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l")), 66.0, 112.0);
+			FVector NewHip = HipAt, HandL = WristL, HandR = WristR, AnkleL = FootL, AnkleR = FootR;
+			FVector FootHintL = Fit.LeftKnee, FootHintR = Mirror(Fit.LeftKnee);
+			FRotator Tip = FRotator::ZeroRotator;
+			bool bHands = false, bFeet = false, bStraightTorso = false;
+			double SolePitch = 0;
+			switch (Pose)
+			{
+			case EMFRiderPose::ReverseSeat:
+				bHands = bFeet = bStraightTorso = true;
+				Tip.Yaw = 180;
+				NewHip = Fit.Seat + FVector(-8,0,3);
+				HandL = NewHip + FVector(-25,32,12); HandR = Mirror(HandL);
+				AnkleL = NewHip + FVector(-17,25,-49); AnkleR = Mirror(AnkleL);
+				FootHintL = NewHip + FVector(-36,22,-18); FootHintR = Mirror(FootHintL);
+				break;
+			case EMFRiderPose::NoHands:
+				bHands = true;
+				HandL = ShoulderL + FVector(3,-46,-22);
+				HandR = ShoulderR + FVector(3,46,-22);
+				break;
+			case EMFRiderPose::NoFooter:
+				bFeet = true;
+				AnkleL = FootL + FVector(-8,-32,23);
+				AnkleR = FootR + FVector(-8,32,23);
+				FootHintL = HipAt + FVector(33,-26,-13);
+				FootHintR = HipAt + FVector(33,26,-13);
+				SolePitch = -14;
+				break;
+			case EMFRiderPose::SeatStand:
+				bHands = bFeet = bStraightTorso = true;
+				AnkleL = Fit.Seat + FVector(-9,-7,7);
+				AnkleR = Fit.Seat + FVector(8,7,9);
+				NewHip = Fit.Seat + FVector(-5,0,Leg*.92);
+				HandL = ShoulderL + (NewHip - HipAt) + FVector(12,-36,-13);
+				HandR = ShoulderR + (NewHip - HipAt) + FVector(12,36,-13);
+				FootHintL = NewHip + FVector(25,-12,-30);
+				FootHintR = NewHip + FVector(25,12,-30);
+				break;
+			case EMFRiderPose::KneeBar:
+			{
+				bHands = bFeet = bStraightTorso = true;
+				const FVector Crown(Fit.LeftHand.X - 10, 0, Fit.LeftHand.Z + 8);
+				NewHip = Crown + FVector(-Leg*.39,0,Leg*.36);
+				// Ankles tuck behind the handlebar; the knees use its underside as guides.
+				FootHintL = Crown + FVector(0,-11,0); FootHintR = Mirror(FootHintL);
+				AnkleL = Crown + FVector(-35,-12,-25); AnkleR = Mirror(AnkleL);
+				SolePitch = -25;
+				Tip.Pitch = -10;
+				break;
+			}
+			case EMFRiderPose::Highchair:
+				bHands = bFeet = true;
+				AnkleL = Fit.LeftHand + FVector(23,12,16); AnkleR = Mirror(AnkleL);
+				FootHintL = Fit.LeftHand + FVector(-19,16,19); FootHintR = Mirror(FootHintL);
+				Tip.Pitch = 12;
+				SolePitch = 16;
+				break;
+			case EMFRiderPose::HeelClicker:
+				bHands = bFeet = true;
+				AnkleL = Fit.LeftHand + FVector(4,23,52); AnkleR = Mirror(AnkleL);
+				FootHintL = Fit.LeftHand + FVector(-19,-8,32); FootHintR = Mirror(FootHintL);
+				SolePitch = 15;
+				break;
+			case EMFRiderPose::CanCan:
+			case EMFRiderPose::NacNac:
+				bFeet = true;
+				if (Pose == EMFRiderPose::CanCan) { AnkleR = FootL + FVector(23,-36,38); FootHintR = HipAt + FVector(30,-15,5); }
+				else { AnkleL = FootR + FVector(-41,24,49); FootHintL = HipAt + FVector(-17,42,-8); }
+				break;
+			case EMFRiderPose::Superman:
+			case EMFRiderPose::RockSolid:
+				bHands = bFeet = bStraightTorso = true;
+				NewHip = HipAt + FVector(-37,0,29);
+				Tip.Pitch = -58;
+				AnkleL = NewHip + FVector(-Leg*.92,-18,-15); AnkleR = Mirror(AnkleL);
+				FootHintL = NewHip + FVector(-40,-20,-22); FootHintR = Mirror(FootHintL);
+				SolePitch = -55;
+				if (Pose == EMFRiderPose::RockSolid)
+				{
+					HandL = WristL + FVector(-22,-29,22); HandR = WristR + FVector(-22,29,22);
+				}
+				break;
+			default: continue;
+			}
+			if (bStraightTorso)
+			{
+				const auto& Reference = Ref.GetRefBonePose();
+				for (const TCHAR* Bone : {TEXT("spine_01"), TEXT("spine_02"), TEXT("spine_03"), TEXT("spine_04"), TEXT("spine_05")})
+				{
+					const int32 I = Ref.FindBoneIndex(Bone);
+					if (Local.IsValidIndex(I)) Local[I].SetRotation(FQuat::Slerp(Local[I].GetRotation(), Reference[I].GetRotation(), .85));
+				}
+			}
+			const FTransform HipParent = Basis[Ref.GetParentIndex(Hip)];
+			FTransform HipGoal = Basis[Hip];
+			HipGoal.SetLocation(Point(NewHip));
+			HipGoal.SetRotation((ToMesh * Tip.Quaternion() * ToMesh.Inverse() * HipGoal.GetRotation()).GetNormalized());
+			Local[Hip] = HipGoal.GetRelativeTransform(HipParent);
+			Gather();
+			const int32 RefFoot = Ref.FindBoneIndex(TEXT("foot_l")), RefToe = Ref.FindBoneIndex(TEXT("ball_l"));
+			if (RefFoot == INDEX_NONE || RefToe == INDEX_NONE) continue;
+			const FVector ToeAxis = ReferenceComponent(Ref, RefToe).GetLocation() - ReferenceComponent(Ref, RefFoot).GetLocation();
+			const FVector RefForward = FVector(ToeAxis.X,ToeAxis.Y,0).GetSafeNormal(UE_SMALL_NUMBER, FVector::RightVector);
+			const auto Arm = [&](bool bLeft)
+			{
+				const TCHAR* A=bLeft?TEXT("upperarm_l"):TEXT("upperarm_r");
+				const TCHAR* B=bLeft?TEXT("lowerarm_l"):TEXT("lowerarm_r");
+				const TCHAR* C=bLeft?TEXT("hand_l"):TEXT("hand_r");
+				const int32 Upper=Ref.FindBoneIndex(A), End=Ref.FindBoneIndex(C);
+				if (!Basis.IsValidIndex(Upper) || !Basis.IsValidIndex(End)) return false;
+				const FVector Hint=Basis[Upper].GetLocation()+ToMesh.RotateVector(FVector(-.13,bLeft?-.45:.45,-1));
+				const FQuat Hand=Basis[End].GetRotation();
+				return Solve(Local,Ref,Basis,A,B,C,Point(bLeft?HandL:HandR),{Hint,Hand},&RefForward);
+			};
+			const auto Foot = [&](bool bLeft)
+			{
+				const TCHAR* A=bLeft?TEXT("thigh_l"):TEXT("thigh_r");
+				const TCHAR* B=bLeft?TEXT("calf_l"):TEXT("calf_r");
+				const TCHAR* C=bLeft?TEXT("foot_l"):TEXT("foot_r");
+				const FQuat Sole=ToMesh*FRotator(SolePitch,Tip.Yaw+(bLeft?-6:6),0).Quaternion()*ReferenceSole(Ref,bLeft);
+				return Solve(Local,Ref,Basis,A,B,C,Point(bLeft?AnkleL:AnkleR),
+					{Point(bLeft?FootHintL:FootHintR),Sole});
+			};
+			if ((bHands && (!Arm(true) || !Arm(false))) || (bFeet && (!Foot(true) || !Foot(false)))) continue;
+			if (FParse::Param(FCommandLine::Get(), TEXT("GrenobleStuntPoseQA")))
+			{
+				Gather();
+				const FVector HL=Pos(TEXT("hand_l"),WristL), HR=Pos(TEXT("hand_r"),WristR);
+				const FVector FL=Pos(TEXT("foot_l"),FootL), FR=Pos(TEXT("foot_r"),FootR);
+				const FVector KL=Pos(TEXT("calf_l"),Fit.LeftKnee), KR=Pos(TEXT("calf_r"),Mirror(Fit.LeftKnee));
+				const double Hands=FMath::Min(FVector::Dist(HL,WristL),FVector::Dist(HR,WristR));
+				const double Feet=FMath::Min(FVector::Dist(FL,FootL),FVector::Dist(FR,FootR));
+				const double Seat=FMath::Max(FVector::Dist(FL,AnkleL),FVector::Dist(FR,AnkleR));
+				const double Knees=FMath::Max(FVector::Dist(KL,FootHintL),FVector::Dist(KR,FootHintR));
+				const bool bPass=!HL.ContainsNaN()&&!HR.ContainsNaN()&&!FL.ContainsNaN()&&!FR.ContainsNaN()
+					&& (Pose!=EMFRiderPose::NoHands || Hands>23)
+					&& (Pose!=EMFRiderPose::NoFooter || Feet>21)
+					&& (Pose!=EMFRiderPose::SeatStand || Seat<5)
+					&& (Pose!=EMFRiderPose::KneeBar || Knees<24)
+					&& (Pose!=EMFRiderPose::ReverseSeat || (FL.Y>14 && FR.Y<-14 && HL.Y>15 && HR.Y<-15));
+				UE_LOG(LogTemp,Display,TEXT("Grenoble stunt pose %d %s %s hands=%.1f feet=%.1f target=%.1f knees=%.1f"),
+					int32(Pose),*BodyAsset.ToString(),bPass?TEXT("PASS"):TEXT("FAIL"),Hands,Feet,Seat,Knees);
+			}
+			Mounted->BlendMountedPose(MoveTemp(Local));
+			return true;
+		}
+		return false;
+	}
+
 }

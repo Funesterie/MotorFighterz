@@ -26,6 +26,7 @@ EMFRiderPose FMFTrickSystem::PoseFor(EMFTrick Trick)
 	case EMFTrick::CanCan: return EMFRiderPose::CanCan;
 	case EMFTrick::NacNac: return EMFRiderPose::NacNac;
 	case EMFTrick::RockSolid: return EMFRiderPose::RockSolid;
+	case EMFTrick::ReverseSeat: return EMFRiderPose::ReverseSeat;
 	default: return EMFRiderPose::Ride;
 	}
 }
@@ -49,6 +50,7 @@ FString FMFTrickSystem::TrickName(EMFTrick Trick, bool bOnWheelie)
 	case EMFTrick::NoHander: return TEXT("NO HANDER");
 	case EMFTrick::NoFooterAir: return TEXT("NO FOOTER");
 	case EMFTrick::Jump: return TEXT("SAUT");
+	case EMFTrick::ReverseSeat: return TEXT("ASSIS A L'ENVERS");
 	default: return FString();
 	}
 }
@@ -71,6 +73,7 @@ float FMFTrickSystem::PointsPerSecond(EMFTrick Trick, bool bOnWheelie)
 	case EMFTrick::RockSolid: return 600.f;
 	case EMFTrick::NoHander: return 260.f;
 	case EMFTrick::NoFooterAir: return 260.f;
+	case EMFTrick::ReverseSeat: return 240.f;
 	default: return 0.f;
 	}
 }
@@ -94,6 +97,7 @@ EMFTrick FMFTrickSystem::Classify(const FMFTrickInput& In) const
 	{
 		return EMFTrick::None;
 	}
+	if (In.bModifier && In.bReverseSeatChord) return EMFTrick::ReverseSeat;
 	// Knee on the bar and highchair start on one wheel; once on, the pose itself holds the wheel up.
 	const bool bHolding = IsWheelieTrick(Active) || IsWheelieTrick(Candidate);
 	const bool bOnWheel = In.WheelieDeg >= WheelieTrickDeg || (bHolding && In.WheelieDeg >= 6.f);

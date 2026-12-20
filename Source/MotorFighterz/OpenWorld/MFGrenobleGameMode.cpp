@@ -22,6 +22,7 @@
 #include "MFBusNetwork.h"
 #include "MFCityGarage.h"
 #include "MFDragRider.h"
+#include "MFTrickSystem.h"
 #include "MFGarageSubsystem.h"
 #include "MFBikeDefinition.h"
 #include "MFGrenobleMap.h"
@@ -431,6 +432,12 @@ void AMFGrenobleGameMode::StartPlay()
 						const bool bMounted = Probe->TryGaragePilot(PilotId)
 							&& IsValid(Probe->GetGarage38MetaPilot()) && Probe->GetStreetPilotId() == PilotId;
 						Passed += bMounted ? 1 : 0;
+						if (bMounted && FParse::Param(FCommandLine::Get(), TEXT("GrenobleStuntPoseQA")))
+						{
+							for (int32 P=1; P<=int32(EMFRiderPose::ReverseSeat); ++P)
+								Probe->SetTrickPose(static_cast<EMFRiderPose>(P));
+							Probe->SetTrickPose(EMFRiderPose::Ride);
+						}
 						UE_LOG(LogTemp, Display, TEXT("Grenoble pilot matrix QA: %s %s %s"),
 							*BikeId.ToString(), *PilotId.ToString(), bMounted ? TEXT("PASS") : TEXT("FAIL"));
 					}
@@ -439,6 +446,28 @@ void AMFGrenobleGameMode::StartPlay()
 			Probe->Destroy();
 		}
 		UE_LOG(LogTemp, Display, TEXT("Grenoble pilot matrix QA summary: %d/48"), Passed);
+		FMFTrickSystem Reverse;
+		FMFTrickInput Chord;
+		Chord.SpeedMps = 12.f;
+		Chord.bModifier = true;
+		Chord.bReverseSeatChord = true;
+		Chord.StickY = 1.f;
+		Reverse.Step(Chord, .15f);
+		const bool bReverse = Reverse.GetPose() == EMFRiderPose::ReverseSeat && !Reverse.HoldsWheelie();
+		Chord.bReverseSeatChord = false;
+		Reverse.Step(Chord, .15f);
+		const bool bRelease = Reverse.GetPose() == EMFRiderPose::Ride;
+		Chord.bReverseSeatChord = true;
+		Chord.SpeedMps = 0.f;
+		Reverse.Step(Chord, .15f);
+		const bool bStopped = Reverse.GetPose() == EMFRiderPose::Ride;
+		Chord.StickY = 0.f;
+		Chord.SpeedMps = 12.f;
+		Chord.bAirborne = true;
+		Reverse.Step(Chord, .15f);
+		const bool bAir = Reverse.GetPose() == EMFRiderPose::Ride;
+		UE_LOG(LogTemp, Display, TEXT("Grenoble reverse seat chord: %s"), bReverse && bRelease && bStopped && bAir ? TEXT("PASS") : TEXT("FAIL"));
+
 	}
 	// Verify the live named riders and their duel copies. Only in capture mode (never writes a save).
 	FString CastShot;
@@ -801,6 +830,42 @@ void AMFGrenobleGameMode::StartPlay()
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("GrenobleCapture")))
 	{
+
+		int32 StuntShot = 0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("GrenobleStuntShot="), StuntShot)
+			&& StuntShot > 0 && StuntShot <= int32(EMFRiderPose::ReverseSeat))
+		{
+			FTimerHandle PhotoTimer;
+			GetWorld()->GetTimerManager().SetTimer(PhotoTimer, FTimerDelegate::CreateWeakLambda(this, [this, StuntShot]()
+			{
+				APlayerController* PC = GetWorld()->GetFirstPlayerController();
+				APawn* Player = PC ? PC->GetPawn() : nullptr;
+				const UMFGarageSubsystem* Garage = GetGameInstance()->GetSubsystem<UMFGarageSubsystem>();
+				const UMFBikeDefinition* Def = Garage ? Garage->GetBikeDefinition(TEXT("mbk-stunt-38")) : nullptr;
+				if (!Player || !Def) return;
+				FVector At = Player->GetActorLocation() + Player->GetActorRightVector() * 280;
+				FHitResult Hit;
+				FCollisionQueryParams Query(SCENE_QUERY_STAT(MFStuntQA), false, Player);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0,0,500), At - FVector(0,0,700), ECC_Visibility, Query))
+					At.Z = Hit.ImpactPoint.Z + 2;
+				AMFDragRider* Probe = GetWorld()->SpawnActor<AMFDragRider>(At, Player->GetActorRotation());
+				if (!Probe) return;
+				Probe->SetActorEnableCollision(false);
+				Probe->ApplyLook(Def->Look);
+				if (!Probe->TryGaragePilot(TEXT("vivy"))) return;
+				Probe->SetTrickPose(static_cast<EMFRiderPose>(StuntShot));
+				const FTransform Frame = Probe->GetActorTransform();
+				const FVector Eye = Frame.TransformPosition(FVector(StuntShot == int32(EMFRiderPose::ReverseSeat) ? -200 : 205, 325, 142));
+				const FVector Aim = Frame.TransformPosition(FVector(42,0,105));
+				if (ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Eye, (Aim-Eye).Rotation()))
+				{
+					Camera->GetCameraComponent()->SetFieldOfView(48.f);
+					PC->SetViewTarget(Camera);
+					if (AHUD* HUD = PC->GetHUD()) HUD->bShowHUD = false;
+					UE_LOG(LogTemp, Display, TEXT("Grenoble stunt shot %d: Vivy / Stunt 38"), StuntShot);
+				}
+			}), 8.f, false);
+		}
 		FString ArmRider;
 		if (FParse::Value(FCommandLine::Get(), TEXT("GrenobleRiderArmPhotoQA="), ArmRider)
 			&& (ArmRider == TEXT("vivy") || ArmRider == TEXT("lina")))

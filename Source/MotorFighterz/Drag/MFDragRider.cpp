@@ -9,6 +9,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MFTrickSystem.h"
+#include "MFGrenoblePilotMount.h"
 #include "MFGarageSubsystem.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -355,6 +356,12 @@ void AMFDragRider::SetTrickPose(EMFRiderPose Pose)
 	{
 		return;
 	}
+	if (IsValid(Garage38MetaPilot) && Chassis && Body && Body->GetStaticMesh()
+		&& MFGrenoblePilotMount::ApplyTrickPose(*Garage38MetaPilot, *Chassis, Body->GetStaticMesh()->GetFName(), Pose))
+	{
+		CurrentPose = PoseIndex;
+		return; // Preserve the live pilot, equipment, face and LODs through the trick.
+	}
 	static const TCHAR* Names[] = { TEXT("Ride"), TEXT("SeatStand"), TEXT("KneeBar"), TEXT("Highchair"), TEXT("NoHands"),
 		TEXT("NoFooter"), TEXT("Superman"), TEXT("HeelClicker"), TEXT("CanCan"), TEXT("NacNac"), TEXT("RockSolid") };
 	UStaticMesh* Mesh = RideMesh;
@@ -421,7 +428,7 @@ void AMFDragRider::ApplyLook(const FMFBikeLook& Look)
 	RideMesh = RiderMesh->GetStaticMesh();
 	PosePrefix = RideMesh && RideMesh->GetName() == TEXT("SM_MF_Rider") ? TEXT("SM_MF_Rider") : TEXT("SM_MF_RiderDjeff");
 	PoseMeshes.Reset();
-	CurrentPose = 0;
+	SetTrickPose(EMFRiderPose::Ride);
 	RearRadiusCm = Look.RearWheelRadiusCm;
 	FrontRadiusCm = Look.FrontWheelRadiusCm;
 	RearWheel->SetRelativeLocation(FVector(0.f, 0.f, RearRadiusCm));

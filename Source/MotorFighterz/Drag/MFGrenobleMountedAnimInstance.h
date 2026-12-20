@@ -12,6 +12,8 @@ class MOTORFIGHTERZ_API UMFGrenobleMountedAnimInstance : public UAnimInstance
 
 public:
 	void SetMountedPose(TArray<FTransform>&& InPose);
+	TArray<FTransform> CopyMountedPose();
+	void BlendMountedPose(TArray<FTransform>&& Target);
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

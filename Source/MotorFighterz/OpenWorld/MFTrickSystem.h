@@ -16,7 +16,7 @@
 /** Rider meshes the puppet can show (one static mesh per pose and rider). */
 enum class EMFRiderPose : uint8
 {
-	Ride, SeatStand, KneeBar, Highchair, NoHands, NoFooter, Superman, HeelClicker, CanCan, NacNac, RockSolid
+	Ride, SeatStand, KneeBar, Highchair, NoHands, NoFooter, Superman, HeelClicker, CanCan, NacNac, RockSolid, ReverseSeat
 };
 
 enum class EMFTrick : uint8
@@ -25,7 +25,7 @@ enum class EMFTrick : uint8
 	Wheelie, Stoppie,
 	NoHands, NoFooter, SeatStand, KneeBar, Highchair,
 	Superman, HeelClicker, CanCan, NacNac, RockSolid, NoHander, NoFooterAir,
-	Jump
+	Jump, ReverseSeat
 };
 
 struct FMFTrickInput
@@ -38,6 +38,7 @@ struct FMFTrickInput
 	/** L3 / R3 stick clicks (U / O on the keyboard). */
 	bool bLeftClick = false;
 	bool bRightClick = false;
+	bool bReverseSeatChord = false;
 	bool bAirborne = false;
 	float SpeedMps = 0.f;
 	float WheelieDeg = 0.f;
