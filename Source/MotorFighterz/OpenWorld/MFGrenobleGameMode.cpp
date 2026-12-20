@@ -4,6 +4,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "DynamicRHI.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -468,6 +469,96 @@ void AMFGrenobleGameMode::StartPlay()
 		const bool bAir = Reverse.GetPose() == EMFRiderPose::Ride;
 		UE_LOG(LogTemp, Display, TEXT("Grenoble reverse seat chord: %s"), bReverse && bRelease && bStopped && bAir ? TEXT("PASS") : TEXT("FAIL"));
 
+	}
+
+	if (FParse::Param(FCommandLine::Get(), TEXT("GrenobleCapture"))
+		&& FParse::Param(FCommandLine::Get(), TEXT("GrenobleReverseInputQA")))
+	{
+		const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
+		if (Saved.Contains(TEXT("MF-Reverse-QA-")) && FPaths::FileExists(Saved / TEXT("ReverseInputQA.marker")))
+		{
+			struct FCheck { int32 Case=0; int32 Frame=0; int32 Passed=0; bool bSeen=false; FTransform Road; };
+			const auto State=MakeShared<FCheck>();
+			const auto Run=MakeShared<FTimerHandle>();
+			GetWorld()->GetTimerManager().SetTimer(*Run, FTimerDelegate::CreateWeakLambda(this,[this,State,Run]()
+			{
+				APlayerController* PC=GetWorld()->GetFirstPlayerController();
+				AMFOpenWorldBike* Bike=PC ? Cast<AMFOpenWorldBike>(PC->GetPawn()) : nullptr;
+				TActorIterator<AMFGrenobleMap> City(GetWorld());
+				if (!Bike || !City) return;
+				const auto Key=[&](const FKey& K,bool bDown)
+				{
+					PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,K,bDown?IE_Pressed:IE_Released,bDown?1.f:0.f,false,FPlatformTime::Cycles64()));
+				};
+				const auto Axis=[&](const FKey& K,float V)
+				{
+					PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,K,V,GetWorld()->GetDeltaSeconds(),1,FPlatformTime::Cycles64()));
+				};
+				const auto FacingBack=[&]() {
+					if (AActor* Pilot=Bike->GetGarage38MetaPilotForQA())
+					{
+						TInlineComponentArray<USkeletalMeshComponent*> Meshes(Pilot);
+						for (const USkeletalMeshComponent* M : Meshes)
+						{
+							if (M->GetBoneIndex(TEXT("upperarm_l")) == INDEX_NONE || M->GetBoneIndex(TEXT("upperarm_r")) == INDEX_NONE) continue;
+							const FVector Shoulder=M->GetSocketLocation(TEXT("upperarm_l"))-M->GetSocketLocation(TEXT("upperarm_r"));
+							return FVector::DotProduct(Shoulder.GetSafeNormal(),Bike->GetActorRightVector())>.55;
+						}
+					}
+					return false;
+				};
+				const int32 N=State->Case;
+				const bool bAnalog=N==0 || N==2 || N==3;
+				const bool bDigital=N==4;
+				const bool bKeyboard=N==5;
+				const bool bExpect=N!=1 && N!=3;
+				if (State->Frame==0)
+				{
+					if (N==0) for (const auto& Place : City->GetPlaces())
+						if (Place.Id==TEXT("la-verveine") && Bike->FindCityArrival(**City, Place, State->Road)) break;
+					if (State->Road.GetLocation().IsNearlyZero()){UE_LOG(LogTemp,Error,TEXT("Reverse Input QA road absent")); GetWorld()->GetTimerManager().ClearTimer(*Run); return;}
+					if (N==2 && (!Bike->EnableVivyRide() || !Bike->TryGarage38MetaPilot(true)))
+					{
+						UE_LOG(LogTemp, Error, TEXT("Reverse Input QA Vivy story mount failed"));
+						GetWorld()->GetTimerManager().ClearTimer(*Run); return;
+					}
+					Bike->PlaceAt(State->Road);
+					// Seed only the initial speed; all control events below use the real input path.
+					Bike->SetLiftTestSpeedForQA(N==2?2.7f:8.0f);
+					State->bSeen=false;
+				}
+				if (State->Frame==1)
+				{
+					if (N!=1 && N!=3 && !bKeyboard) Key(EKeys::Gamepad_RightShoulder,true);
+					if (bDigital) { Key(EKeys::Gamepad_LeftTrigger,true); Key(EKeys::Gamepad_RightTrigger,true); }
+					if (bKeyboard) { Key(EKeys::T,true); Key(EKeys::Z,true); Key(EKeys::F,true); }
+				}
+				if (State->Frame>=2 && State->Frame<27)
+				{
+					if (bAnalog) { Axis(EKeys::Gamepad_RightTriggerAxis,.50f); Axis(EKeys::Gamepad_LeftTriggerAxis,.50f); }
+					if (Bike->GetTricks().GetTrick()==EMFTrick::ReverseSeat && FacingBack()) State->bSeen=true;
+				}
+				if (State->Frame==27)
+				{
+					Key(EKeys::Gamepad_RightShoulder,false);
+					if (bDigital) { Key(EKeys::Gamepad_LeftTrigger,false); Key(EKeys::Gamepad_RightTrigger,false); }
+					if (bKeyboard) { Key(EKeys::T,false); Key(EKeys::Z,false); Key(EKeys::F,false); }
+					Axis(EKeys::Gamepad_RightTriggerAxis,0); Axis(EKeys::Gamepad_LeftTriggerAxis,0);
+				}
+				if (++State->Frame < 43) return;
+				const bool bReturned=Bike->GetTricks().GetTrick()!=EMFTrick::ReverseSeat && !FacingBack();
+				const bool bPass=State->bSeen==bExpect && bReturned;
+				State->Passed+=bPass;
+				UE_LOG(LogTemp,Display,TEXT("Reverse Input QA case %d: %s visual=%d release=%d vivy=%d"),N,bPass?TEXT("PASS"):TEXT("FAIL"),State->bSeen,bReturned,Bike->IsVivyRide());
+				State->Frame=0;
+				if (++State->Case==6)
+				{
+					UE_LOG(LogTemp,Display,TEXT("Reverse Input QA verdict: %d/6"),State->Passed);
+					GetWorld()->GetTimerManager().ClearTimer(*Run);
+					FPlatformMisc::RequestExit(false);
+				}
+			}), .025f, true, 6.f);
+		}
 	}
 	// Verify the live named riders and their duel copies. Only in capture mode (never writes a save).
 	FString CastShot;

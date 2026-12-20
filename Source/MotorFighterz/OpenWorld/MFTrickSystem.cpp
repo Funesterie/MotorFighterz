@@ -93,11 +93,11 @@ EMFTrick FMFTrickSystem::Classify(const FMFTrickInput& In) const
 		if (In.bLeftClick) return EMFTrick::NoFooterAir;
 		return EMFTrick::None;
 	}
+	if (In.bModifier && In.bReverseSeatChord && In.SpeedMps >= ReverseSeatMinMps) return EMFTrick::ReverseSeat;
 	if (In.SpeedMps < MinRollingMps)
 	{
 		return EMFTrick::None;
 	}
-	if (In.bModifier && In.bReverseSeatChord) return EMFTrick::ReverseSeat;
 	// Knee on the bar and highchair start on one wheel; once on, the pose itself holds the wheel up.
 	const bool bHolding = IsWheelieTrick(Active) || IsWheelieTrick(Candidate);
 	const bool bOnWheel = In.WheelieDeg >= WheelieTrickDeg || (bHolding && In.WheelieDeg >= 6.f);

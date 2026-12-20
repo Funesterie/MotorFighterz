@@ -1074,7 +1074,7 @@ FMFFreeRideInput AMFOpenWorldBike::ComposeInput() const
 	}
 	Input.bAirborne = bAirborne;
 	// The three-button chord coasts on level ground instead of braking and accelerating at once.
-	if (!bAirborne && Dynamics.GetSpeedMps() >= FMFTrickSystem::MinRollingMps
+	if (!bAirborne && Dynamics.GetSpeedMps() >= FMFTrickSystem::ReverseSeatMinMps
 		&& ComposeTrickInput().bReverseSeatChord)
 	{
 		Input.Throttle = Input.FrontBrake = 0.f;
@@ -1110,7 +1110,7 @@ FMFTrickInput AMFOpenWorldBike::ComposeTrickInput() const
 		Input.StickY = DebugInput.RiderPitch;
 		Input.bLeftClick = bDebugLeftClick;
 		Input.bRightClick = bDebugRightClick;
-		Input.bReverseSeatChord = !bAirborne && Input.bModifier && DebugInput.Throttle > .55f && DebugInput.FrontBrake > .55f;
+		Input.bReverseSeatChord = !bAirborne && Input.bModifier && DebugInput.Throttle > .24f && DebugInput.FrontBrake > .24f;
 		return Input;
 	}
 	Input.bModifier = bKeyStunt;
@@ -1118,8 +1118,10 @@ FMFTrickInput AMFOpenWorldBike::ComposeTrickInput() const
 	Input.StickX = FMath::Clamp(PadRiderLeanValue + (bRiderRight?1.f:0.f) - (bRiderLeft?1.f:0.f),-1.f,1.f);
 	Input.bLeftClick = bLeftClick;
 	Input.bRightClick = bRightClick;
-	Input.bReverseSeatChord = !bAirborne && Input.bModifier
-		&& ((PadThrottleValue > .55f && PadBrakeValue > .55f) || (bKeyThrottle && bKeyFrontBrake));
+	const APlayerController* Pad = Cast<APlayerController>(GetController());
+	const bool bPadGas = PadThrottleValue > .24f || (Pad && Pad->IsInputKeyDown(EKeys::Gamepad_RightTrigger));
+	const bool bPadBrake = PadBrakeValue > .24f || (Pad && Pad->IsInputKeyDown(EKeys::Gamepad_LeftTrigger));
+	Input.bReverseSeatChord = !bAirborne && Input.bModifier && (bPadGas && bPadBrake || bKeyThrottle && bKeyFrontBrake);
 	return Input;
 }
 
@@ -1236,7 +1238,9 @@ void AMFOpenWorldBike::Tick(float DeltaS)
 		Visual->ApplyFreeRideState(Dynamics.GetSpeedMps(), LeanDeg, Dynamics.IsNitroActive(),
 			Dynamics.IsShifting(), DeltaS,Dynamics.GetStoppieDeg(),Dynamics.IsRearLocked(),
 			Dynamics.GetWheelieDeg(),Dynamics.GetRiderPitch(),Dynamics.GetRiderLean());
-		Visual->SetTrickPose((bGarageView || bVivyRide) ? EMFRiderPose::Ride : Tricks.GetPose());
+		// The old Vivy-only mesh has no compatible rig. Her assembled story pilot does.
+		const bool bLegacyVivy = bVivyRide && !IsValid(Visual->GetGarage38MetaPilot());
+		Visual->SetTrickPose((bGarageView || bLegacyVivy) ? EMFRiderPose::Ride : Tricks.GetPose());
 		if (bNossenBetaLook) { RefreshNossenRiderLook(); UpdateBrakeLight(); }
 		UpdateVisualPitch(DeltaS);
 	}
