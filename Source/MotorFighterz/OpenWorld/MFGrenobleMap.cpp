@@ -1183,6 +1183,8 @@ void AMFGrenobleMap::ApplyGrenobleLook()
 		SunLight->SetMobility(EComponentMobility::Movable);
 		SunLight->SetAtmosphereSunLight(true);
 		SunLight->SetAtmosphereSunLightIndex(0);
+		// The engine drops zero-intensity lights, so the moon takes over at night.
+		SunLight->SetForwardShadingPriority(2);
 		SunLight->SetLightSourceAngle(1.0f);
 	}
 	if (CycleMoon)
@@ -1191,6 +1193,8 @@ void AMFGrenobleMap::ApplyGrenobleLook()
 		MoonLight->SetMobility(EComponentMobility::Movable);
 		MoonLight->SetAtmosphereSunLight(true);
 		MoonLight->SetAtmosphereSunLightIndex(1);
+		// Pick a unique fallback during the solar/lunar overlap, not by brightness.
+		MoonLight->SetForwardShadingPriority(1);
 		MoonLight->SetLightSourceAngle(1.25f);
 		MoonLight->SetCastShadows(false);
 		MoonLight->SetLightColor(FLinearColor(0.56f, 0.69f, 1.f));

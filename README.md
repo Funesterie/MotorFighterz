@@ -7,6 +7,8 @@ Prototype moto de **Funesterie** sous Unreal Engine 5.9. Grenoble en monde ouver
 
 **[Télécharger le jeu Windows (ZIP)](https://github.com/Funesterie/MotorFighterz/releases/tag/v0.1.0-alpha.6).** Télécharge les trois ZIP, extrais-les vers le même dossier de destination, puis lance **MotorFighterz.exe** dans **MotorFighterz-Grenoble**. Aucun outil de décompression supplémentaire, Steam ou Unreal Editor n’est nécessaire. Le bouton GitHub **Code → Download ZIP** télécharge seulement le code, pas le jeu.
 
+**[Mise à jour Windows alpha.7](https://github.com/Funesterie/MotorFighterz/releases/tag/v0.1.0-alpha.7)** : correctif pour une installation alpha.6. Une fois les trois ZIP alpha.6 extraits, extrais le ZIP de mise à jour dans le même dossier parent et accepte le remplacement. Tes sauvegardes et la radio restent en place.
+
 - **R2 + stick droit vers le bas** : wheeling. **L2 + stick droit vers le haut** : stoppie. L2 seul freine normalement.
 - **Start / M** : carte. **Triangle / R** : téléportation depuis la carte.
 - Au Garage 38, **Carré / V** : choisir le pilote de la moto équipée.
