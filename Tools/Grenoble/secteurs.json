@@ -1,0 +1,7 @@
+{
+  "grenette-quais": {
+    "titre": "Place Grenette → quais",
+    "emprise_lonlat": [5.7230, 45.1895, 5.7320, 45.1945],
+    "voies": ["Place Grenette", "Rue Montorge", "Passage du Jardin de Ville", "Jardin de Ville", "Rue Hector Berlioz", "Quai Stéphane Jay"]
+  }
+}
