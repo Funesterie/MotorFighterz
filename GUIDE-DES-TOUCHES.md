@@ -65,7 +65,7 @@ Le retour au checkpoint se fait **en course, hors duel et à 10 km/h maximum**, 
 | Highchair (en wheeling) | T + J | RB + stick droit ← | R1 + stick droit ← |
 | Assis à l'envers (en roulant ou au départ) | T + F + Z (ou W) | RB + LT + RT | R1 + L2 + R2 |
 
-**Assis à l'envers :** maintenir la combinaison en roulant, ou dès l'arrêt. La moto avance doucement avant d'enclencher la figure. Relâcher pour revenir en selle. Fonctionne aussi avec Vivy en mode Histoire.
+**Assis à l'envers :** maintenir la combinaison en roulant, ou dès l'arrêt. La moto avance doucement avant d'enclencher la figure. Relâcher pour revenir en selle. Les points baissent après 3 secondes de figure dans un même combo. Fonctionne aussi avec Vivy en mode Histoire.
 
 Pour les raccourcis wheeling/stoppie, laissez le modificateur de figures relâché et évitez le frein arrière. Le frein avant seul ne lève pas l’arrière. Après une chute, un saut ou un menu, revenez au neutre avant de refaire la combinaison.
 

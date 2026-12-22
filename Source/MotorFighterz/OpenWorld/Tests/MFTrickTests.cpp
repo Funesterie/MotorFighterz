@@ -245,4 +245,45 @@ bool FMFReverseSeatTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Not in the air"), Air.GetTrick() == EMFTrick::None);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMFReverseSeatPointsTest, "MotorFighterz.OpenWorld.Tricks.ReverseSeatPointsFade",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMFReverseSeatPointsTest::RunTest(const FString& Parameters)
+{
+	const auto Hold = [](FMFTrickSystem& Tricks, bool bChord, float Seconds)
+	{
+		constexpr float Dt = 1.f / 60.f;
+		FMFTrickInput In;
+		In.bModifier = In.bReverseSeatChord = bChord;
+		In.SpeedMps = 1.5f;
+		for (int32 Frame = 0; Frame < FMath::RoundToInt(Seconds / Dt); ++Frame)
+		{
+			Tricks.Step(In, Dt);
+		}
+	};
+	FMFTrickSystem Tricks;
+	Hold(Tricks, true, 2.f);
+	const float Short = Tricks.GetTrickPoints();
+	TestTrue(TEXT("Full points at first"), Short > 470.f && Short < 500.f);
+	Hold(Tricks, true, 58.f);
+	const float Minute = Tricks.GetTrickPoints();
+	TestTrue(TEXT("Holding on still pays a little more"), Minute > Short);
+	TestTrue(TEXT("But the total is capped"), Minute < 1800.f);
+	Hold(Tricks, true, 60.f);
+	TestTrue(TEXT("A second minute is worth nothing"), Tricks.GetTrickPoints() - Minute < 1.f);
+
+	// Let go and start again within the same combo: still worn out.
+	Hold(Tricks, false, 0.5f);
+	const float Before = Tricks.GetComboPoints();
+	Hold(Tricks, true, 2.f);
+	TestTrue(TEXT("Back on"), Tricks.GetTrick() == EMFTrick::ReverseSeat);
+	TestTrue(TEXT("Starting again does not restore the points"), Tricks.GetTrickPoints() < 1.f && Before > 0.f);
+
+	// Once the combo is banked, a new one starts fresh.
+	Hold(Tricks, false, 3.f);
+	TestFalse(TEXT("Combo banked"), Tricks.HasCombo());
+	Hold(Tricks, true, 2.f);
+	TestTrue(TEXT("Full points again in a new combo"), FMath::Abs(Tricks.GetTrickPoints() - Short) < 5.f);
+	return true;
+}
 #endif

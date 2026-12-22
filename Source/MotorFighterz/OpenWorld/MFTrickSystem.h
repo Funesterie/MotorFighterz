@@ -65,6 +65,9 @@ public:
 	static constexpr float MinRollingMps = 4.f;
 	static constexpr float ReverseSeatMinMps = 1.3f;
 	static constexpr float ReverseSeatHoldMps = .7f;
+	/** Reverse seat can be held almost at a standstill: full points this long per combo, then they halve again and again. */
+	static constexpr float ReverseSeatFullS = 3.f;
+	static constexpr float ReverseSeatHalfLifeS = 3.f;
 	static constexpr float WheelieTrickDeg = 15.f;
 	static constexpr float StoppieTrickDeg = 12.f;
 	static constexpr float MinJumpS = 0.5f;
@@ -122,6 +125,8 @@ private:
 	EMFTrick Classify(const FMFTrickInput& Input) const;
 	void StartTrick(EMFTrick Trick, const FMFTrickInput& Input);
 	void EndTrick();
+	/** Points for holding the current trick DeltaS longer. */
+	void ScoreActive(float DeltaS);
 	void AddToCombo(const FMFComboEntry& Entry, bool bRaiseMultiplier);
 	void BankCombo();
 	void ResetCombo();
@@ -142,6 +147,8 @@ private:
 	int32 Multiplier = 0;
 	EMFTrick LastComboTrick = EMFTrick::None;
 	float ComboTimerS = 0.f;
+	/** Reverse seat time in this combo: letting go and starting again does not restore full points. */
+	float ReverseSeatS = 0.f;
 	bool bAirborne = false;
 	float AirTimeS = 0.f;
 

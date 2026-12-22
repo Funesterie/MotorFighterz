@@ -182,7 +182,7 @@ void FMFTrickSystem::Step(const FMFTrickInput& Input, float DeltaS)
 	if (Active != EMFTrick::None)
 	{
 		ActiveS += DeltaS;
-		TrickPoints += PointsPerSecond(Active, bActiveOnWheelie) * DeltaS;
+		ScoreActive(DeltaS);
 	}
 	// The combo window only runs on the ground between tricks.
 	if (Active == EMFTrick::None && !bAirborne && ComboEntries.Num() > 0)
@@ -202,7 +202,19 @@ void FMFTrickSystem::StartTrick(EMFTrick Trick, const FMFTrickInput& Input)
 	bActiveOnWheelie = IsWheelieTrick(Trick) || (bPose && bCandidateOnWheelie);
 	// The confirmation time already counts.
 	ActiveS = CandidateS;
-	TrickPoints = PointsPerSecond(Trick, bActiveOnWheelie) * CandidateS;
+	TrickPoints = 0.f;
+	ScoreActive(CandidateS);
+}
+
+void FMFTrickSystem::ScoreActive(float DeltaS)
+{
+	float Points = PointsPerSecond(Active, bActiveOnWheelie) * DeltaS;
+	if (Active == EMFTrick::ReverseSeat)
+	{
+		ReverseSeatS += DeltaS;
+		Points *= FMath::Pow(0.5f, FMath::Max(0.f, ReverseSeatS - ReverseSeatFullS) / ReverseSeatHalfLifeS);
+	}
+	TrickPoints += Points;
 }
 
 void FMFTrickSystem::EndTrick()
@@ -268,6 +280,7 @@ void FMFTrickSystem::ResetCombo()
 	Multiplier = 0;
 	LastComboTrick = EMFTrick::None;
 	ComboTimerS = 0.f;
+	ReverseSeatS = 0.f;
 }
 
 void FMFTrickSystem::ShowEvent(const FString& Text, bool bBail)
