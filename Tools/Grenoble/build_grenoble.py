@@ -97,7 +97,9 @@ def fetch(cache):
             d = ds.dataset(f"overturemaps-us-west-2/{OVERTURE_RELEASE}/theme={theme}/type={typ}/", filesystem=fs, format="parquet")
             b = lambda k: ds.field(("bbox", k))
             t = d.to_table(columns=cols, filter=(b("xmin") < E) & (b("xmax") > W) & (b("ymin") < N) & (b("ymax") > S))
-            pq.write_table(t, os.path.join(cache, key + ".parquet"))
+            path = os.path.join(cache, key + ".parquet")
+            pq.write_table(t, path + ".part")
+            os.replace(path + ".part", path)
             log(" ", t.num_rows, "elements")
     return dem
 
