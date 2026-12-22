@@ -77,7 +77,8 @@ def test_named_street_must_exist(flat):
     roads = [bl.Road(np.array([[-50.0, 0.0], [50.0, 0.0]]), np.full(2, 210.15), "residential", 8.0, "Rue A")]
     tree = shapely.STRtree([r.line for r in roads])
     args = ("delivery", "x", "X", 0, 10, roads, tree, [], shapely.STRtree([]), flat, flat.z0, [])
-    assert bl.place(*args, street="Rue A")["snapM"] == 10.0
+    item = bl.place(*args, street="Rue A")
+    assert item["snapM"] == 10.0 and item["stand"][1] > 4.0     # du cote du lieu, au nord de la rue
     with pytest.raises(RuntimeError, match="Rue B"):
         bl.place(*args, street="Rue B")
 
