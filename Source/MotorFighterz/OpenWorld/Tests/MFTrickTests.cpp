@@ -62,6 +62,26 @@ namespace MFTrickTests
 		In.bRightClick = bR3;
 		return In;
 	}
+
+	/** R1 + L2 + R2 (T + F + Z), as AMFOpenWorldBike::ComposeTrickInput reports it. */
+	FMFTrickInput ReverseChord()
+	{
+		FMFTrickInput In;
+		In.bModifier = true;
+		In.bReverseSeatChord = true;
+		return In;
+	}
+
+	/** Feeds the same pad state at a constant speed, without the bike. */
+	void Hold(FMFTrickSystem& Tricks, FMFTrickInput In, float SpeedMps, float Seconds)
+	{
+		constexpr float Dt = 1.f / 60.f;
+		In.SpeedMps = SpeedMps;
+		for (int32 Frame = 0; Frame < FMath::RoundToInt(Seconds / Dt); ++Frame)
+		{
+			Tricks.Step(In, Dt);
+		}
+	}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMFKneeBarTest, "MotorFighterz.OpenWorld.Tricks.KneeOnTheBarHoldsTheWheelie",
@@ -115,6 +135,89 @@ bool FMFSeatStandTest::RunTest(const FString& Parameters)
 	FRig Quick(12.f);
 	Quick.Run(Throttle(), Pad(false, 0.f, 0.f, true, true), 0.06f);
 	TestTrue(TEXT("A tap shorter than the confirmation does nothing"), Quick.Tricks.GetTrick() == EMFTrick::None);
+	return true;
+}
+
+// Speeds are written out on purpose: with the FMFTrickSystem constants, raising a threshold again would go unnoticed.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMFReverseSeatSpeedTest, "MotorFighterz.OpenWorld.Tricks.ReverseSeatStartsSlowAndHolds",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMFReverseSeatSpeedTest::RunTest(const FString& Parameters)
+{
+	using namespace MFTrickTests;
+	// First defect (3cf56da): the chord was refused under 4 m/s like the other ground tricks.
+	FMFTrickSystem Slow;
+	Hold(Slow, ReverseChord(), 2.7f, 0.5f);
+	TestTrue(TEXT("Chord at 2.7 m/s: sitting backwards"), Slow.GetTrick() == EMFTrick::ReverseSeat);
+	TestTrue(TEXT("Rider shows the reverse pose"), Slow.GetPose() == EMFRiderPose::ReverseSeat);
+	TestTrue(TEXT("Points accumulate"), Slow.GetTrickPoints() > 0.f);
+
+	// Second defect (47f96d5): still refused at 1.5 m/s, and dropped as soon as the bike slowed down.
+	FMFTrickSystem Walking;
+	Hold(Walking, ReverseChord(), 1.5f, 0.5f);
+	TestTrue(TEXT("Chord at 1.5 m/s: sitting backwards"), Walking.GetTrick() == EMFTrick::ReverseSeat);
+	Hold(Walking, ReverseChord(), 1.f, 0.5f);
+	TestTrue(TEXT("Slowing to 1 m/s keeps the pose"), Walking.GetTrick() == EMFTrick::ReverseSeat);
+	Hold(Walking, ReverseChord(), 0.3f, 0.5f);
+	TestTrue(TEXT("Almost stopped: back in the saddle"), Walking.GetPose() == EMFRiderPose::Ride);
+	Hold(Walking, ReverseChord(), 1.f, 0.5f);
+	TestTrue(TEXT("1 m/s holds the pose but does not start it"), Walking.GetTrick() == EMFTrick::None);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMFReverseSeatRolloutTest, "MotorFighterz.OpenWorld.Tricks.ReverseSeatFromStandstill",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMFReverseSeatRolloutTest::RunTest(const FString& Parameters)
+{
+	using namespace MFTrickTests;
+	// The pawn turns the chord into a gentle throttle from rest, then coasts. Same two phases here.
+	FRig Rig(0.f);
+	FMFFreeRideInput Rollout;
+	Rollout.Throttle = 0.53f;
+	constexpr float Dt = 1.f / 60.f;
+	int32 Frames = 0;
+	while (Rig.Tricks.GetTrick() != EMFTrick::ReverseSeat && Frames < 180)
+	{
+		const bool bRolling = Rig.Bike.GetSpeedMps() >= FMFTrickSystem::ReverseSeatMinMps;
+		Rig.Run(bRolling ? FMFFreeRideInput() : Rollout, ReverseChord(), Dt);
+		++Frames;
+	}
+	TestTrue(TEXT("From rest, the pose comes within 3 s"), Rig.Tricks.GetTrick() == EMFTrick::ReverseSeat);
+	TestTrue(TEXT("Still at walking pace"), Rig.Bike.GetSpeedMps() < 2.f);
+	// Coasting falls below the starting speed: the pose must survive it.
+	Rig.Run(FMFFreeRideInput(), ReverseChord(), 2.f);
+	TestTrue(TEXT("Now slower than the starting speed"), Rig.Bike.GetSpeedMps() < FMFTrickSystem::ReverseSeatMinMps);
+	TestTrue(TEXT("Coasting keeps the pose"), Rig.Tricks.GetTrick() == EMFTrick::ReverseSeat);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMFReverseSeatChordTest, "MotorFighterz.OpenWorld.Tricks.ReverseSeatNeedsTheChord",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMFReverseSeatChordTest::RunTest(const FString& Parameters)
+{
+	using namespace MFTrickTests;
+	FMFTrickSystem Tricks;
+	Hold(Tricks, ReverseChord(), 12.f, 0.5f);
+	TestTrue(TEXT("Chord at speed: sitting backwards"), Tricks.GetTrick() == EMFTrick::ReverseSeat);
+	TestFalse(TEXT("Both wheels on the road"), Tricks.HoldsWheelie());
+	Hold(Tricks, Pad(true), 12.f, 0.2f);
+	TestTrue(TEXT("Letting the triggers go: back in the saddle"), Tricks.GetPose() == EMFRiderPose::Ride);
+	TestEqual(TEXT("The trick joins the combo"), Tricks.GetComboEntries().Num(), 1);
+
+	FMFTrickSystem Stopped;
+	Hold(Stopped, ReverseChord(), 0.f, 0.5f);
+	TestTrue(TEXT("Nothing while stopped"), Stopped.GetTrick() == EMFTrick::None);
+
+	FMFTrickSystem NoModifier;
+	FMFTrickInput Triggers = ReverseChord();
+	Triggers.bModifier = false;
+	Hold(NoModifier, Triggers, 12.f, 0.5f);
+	TestTrue(TEXT("Nothing without R1"), NoModifier.GetTrick() == EMFTrick::None);
+
+	FMFTrickSystem Air;
+	FMFTrickInput Flying = ReverseChord();
+	Flying.bAirborne = true;
+	Hold(Air, Flying, 12.f, 0.5f);
+	TestTrue(TEXT("Nothing in the air"), Air.GetTrick() == EMFTrick::None);
 	return true;
 }
 
