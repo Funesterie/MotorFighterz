@@ -41,4 +41,4 @@ jobs:
           cache: pip
           cache-dependency-path: Tools/Grenoble/**/requirements.txt
       - run: python -m pip install -r Tools/Grenoble/tests/requirements.txt
-      - run: python -m pytest Tools
+      - run: python -m pytest
