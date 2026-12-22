@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "controle_echelle"
+version = "0.1.0"
+name = "Contrôle échelle 1:1"
+tagline = "Contrôle 1:1 en lecture seule : échelle, normales, sol, cotes"
+maintainer = "Funesterie"
+type = "add-on"
+tags = ["Scene", "3D View"]
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Lire le fichier de cotes et écrire le rapport JSON demandé"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc"]

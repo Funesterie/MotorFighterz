@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "commentaire": "Valeurs reprises des messages de suivi du chantier, pas revérifiées sur les relevés. Remplir objets avec les noms exacts de Grenoble.blend (voir --lister), et sol.objets avec le terrain et les chaussées. Tolérances de départ, à ajuster.",
+  "reglages": {
+    "contact_sol": 0.30,
+    "contact_objets": 0.05
+  },
+  "sol": {
+    "objets": [],
+    "ignorer": []
+  },
+  "cotes": [
+    {
+      "id": "grenette-facade-immeuble-jaune",
+      "libelle": "Façade de l'immeuble jaune, angle Grenette et Grande Rue",
+      "type": "longueur",
+      "valeur": 18.47,
+      "tolerance": 0.05,
+      "source": "Suivi du chantier : façade de 18,47 m, comme sur le relevé",
+      "objets": []
+    },
+    {
+      "id": "montorge-mur-fontaines",
+      "libelle": "Mur des fontaines, rue Montorge",
+      "type": "longueur",
+      "valeur": 16.46,
+      "tolerance": 0.05,
+      "source": "Suivi du chantier : mur de 16,46 m, d'après le relevé municipal",
+      "objets": []
+    },
+    {
+      "id": "grenette-bassin",
+      "libelle": "Bassin de la place Grenette",
+      "type": "diametre",
+      "valeur": 7.48,
+      "tolerance": 0.05,
+      "source": "Suivi du chantier : bassin de 7,48 m. Que ce soit un diamètre est une supposition",
+      "objets": []
+    },
+    {
+      "id": "jardin-de-ville-grille",
+      "libelle": "Ouverture de la grille du Jardin de Ville, rue Montorge",
+      "type": "distance",
+      "valeur": 3.0,
+      "tolerance": 0.05,
+      "source": "Suivi du chantier : ouverture de 3 m, comme sur le relevé. Mesurée entre les origines de deux objets",
+      "objets": []
+    },
+    {
+      "id": "tour-perret-hauteur",
+      "libelle": "Tour Perret, du pied à la pointe",
+      "type": "hauteur",
+      "valeur": 95.0,
+      "tolerance": 0.10,
+      "source": "Suivi du chantier : 95 m jusqu'à la pointe. L'inventaire du patrimoine donne 95 m ; Wikipédia (en) donne 95 m au toit et 108 m avec l'antenne : préciser ce qu'on appelle la pointe",
+      "objets": []
+    }
+  ]
+}
