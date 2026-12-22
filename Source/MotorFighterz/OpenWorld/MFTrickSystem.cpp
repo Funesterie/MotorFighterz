@@ -288,6 +288,10 @@ bool FMFTrickSystem::NotifyLanding()
 	const float Air = AirTimeS;
 	bAirborne = false;
 	AirTimeS = 0.f;
+	if (IsAirTrick(Active) && Candidate == EMFTrick::None)
+	{
+		EndTrick(); // already letting go: ReleaseS only filters noisy frames, it must not cause a crash
+	}
 	if (IsAirTrick(Active))
 	{
 		Bail(TEXT("RÉCEPTION RATÉE !"));

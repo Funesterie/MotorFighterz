@@ -174,4 +174,75 @@ bool FMFAirDynamicsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Small numbers untouched"), FMFTrickSystem::FormatPoints(999), FString(TEXT("999")));
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMFLandingReleaseTest, "MotorFighterz.OpenWorld.Tricks.LettingGoJustBeforeLandingCounts",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMFLandingReleaseTest::RunTest(const FString& Parameters)
+{
+	using namespace MFTrickTests;
+	// Stick released two frames before touch-down: shorter than ReleaseS, but the rider did let go.
+	FRig Late(18.f);
+	Late.Tricks.NotifyTakeoff();
+	Late.Run(Throttle(), Pad(true, 0.f, 1.f), 0.6f, true);
+	Late.Run(Throttle(), Pad(), 2.f / 60.f, true);
+	TestTrue(TEXT("The release is not confirmed yet"), Late.Tricks.GetTrick() == EMFTrick::Superman);
+	TestFalse(TEXT("Letting go just before landing is not a bail"), Late.Tricks.NotifyLanding());
+	bool bSuperman = false;
+	for (const FMFComboEntry& Entry : Late.Tricks.GetComboEntries())
+	{
+		bSuperman |= Entry.Trick == EMFTrick::Superman && Entry.Points > 0.f;
+	}
+	TestTrue(TEXT("The superman counts"), bSuperman);
+	TestTrue(TEXT("Rider back in the saddle"), Late.Tricks.GetPose() == EMFRiderPose::Ride);
+	TestEqual(TEXT("Nothing left pending"), Late.Tricks.GetPendingAirPoints(), 0.f);
+
+	// Swinging into another air pose is not letting go.
+	FRig Swap(18.f);
+	Swap.Tricks.NotifyTakeoff();
+	Swap.Run(Throttle(), Pad(true, 0.f, 1.f), 0.6f, true);
+	Swap.Run(Throttle(), Pad(true, -1.f, 0.f), 2.f / 60.f, true);
+	TestTrue(TEXT("Landing between two poses is a bail"), Swap.Tricks.NotifyLanding());
+	TestFalse(TEXT("The combo is lost"), Swap.Tricks.HasCombo());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMFReverseSeatTest, "MotorFighterz.OpenWorld.Tricks.ReverseSeatChord",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMFReverseSeatTest::RunTest(const FString& Parameters)
+{
+	constexpr float Dt = 1.f / 60.f;
+	const auto Hold = [](FMFTrickSystem& Tricks, float SpeedMps, bool bChord, bool bAir = false)
+	{
+		FMFTrickInput In;
+		In.bModifier = true;
+		In.bReverseSeatChord = bChord;
+		In.bAirborne = bAir;
+		In.SpeedMps = SpeedMps;
+		for (int32 Frame = 0; Frame < 18; ++Frame)
+		{
+			Tricks.Step(In, Dt);
+		}
+	};
+	FMFTrickSystem Tricks;
+	Hold(Tricks, 1.f, true);
+	TestTrue(TEXT("Too slow to start"), Tricks.GetTrick() == EMFTrick::None);
+	Hold(Tricks, 1.5f, true);
+	TestTrue(TEXT("Starts below the pace of the other poses"), Tricks.GetTrick() == EMFTrick::ReverseSeat);
+	TestTrue(TEXT("Rider faces back"), Tricks.GetPose() == EMFRiderPose::ReverseSeat);
+	TestFalse(TEXT("Both wheels on the ground"), Tricks.HoldsWheelie());
+	Hold(Tricks, 1.f, true);
+	TestTrue(TEXT("Once on, holds at a slower pace"), Tricks.GetTrick() == EMFTrick::ReverseSeat);
+	Hold(Tricks, 0.5f, true);
+	TestTrue(TEXT("Ends when the bike nearly stops"), Tricks.GetPose() == EMFRiderPose::Ride);
+	Hold(Tricks, 12.f, true);
+	Hold(Tricks, 12.f, false);
+	TestTrue(TEXT("Ends when the chord is released"), Tricks.GetPose() == EMFRiderPose::Ride);
+	TestEqual(TEXT("Repeating it does not raise the multiplier"), Tricks.GetMultiplier(), 1);
+	TestTrue(TEXT("It scores"), Tricks.GetComboPoints() > 0.f);
+
+	FMFTrickSystem Air;
+	Hold(Air, 12.f, true, true);
+	TestTrue(TEXT("Not in the air"), Air.GetTrick() == EMFTrick::None);
+	return true;
+}
 #endif
