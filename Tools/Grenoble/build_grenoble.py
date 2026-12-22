@@ -448,7 +448,38 @@ CLASS_HEIGHT = {
 }
 
 
+# Hauteurs mesurees de quelques reperes, en metres au-dessus du sol, par identifiant Overture (OVERTURE_RELEASE).
+# Source : LiDAR HD de l'IGN (Geoplateforme, survol d'aout 2021), modele de surface moins sol, relu a 1 m ; la valeur
+# est celle sous laquelle se trouvent 95 % des points de l'emprise (haut du toit, sans fleche ni antenne isolee).
+# Exception : la tour Perret, dont le LiDAR manque la pointe (84,6 m), garde ses 95 m publies
+# (https://pop.culture.gouv.fr/notice/merimee/PA00117204).
+# Poste Chavant, hotel de ville, palais de justice et marche de gros n'y sont pas : une tour ou un volume haut sur un
+# socle bas partage une seule emprise, et une seule hauteur y serait fausse. Il leur faut plusieurs volumes.
+LANDMARK_HEIGHT = {
+    "ecbd7cb0-5c70-4567-9ef1-cdd0cd9e3a68": 92.1,   # tour Vercors (Trois Tours)
+    "9f2ccc6a-b6a2-4955-b610-5aaa38702442": 92.7,   # tour Mont-Blanc (Trois Tours)
+    "c151b59d-c4c2-46f4-ae43-c9a5b83063c1": 91.9,   # tour Belledonne (Trois Tours)
+    "ba5d3048-4b38-4141-8f66-92902b5be795": 95.0,   # tour Perret (cote publiee)
+    "488dab7e-7947-46fb-956d-1a04eb68c3c6": 65.3,   # cheminee de la chaufferie de la Poterne
+    "b48bbc16-3bd2-43ae-8227-d1cad6a9b1a3": 22.1,   # tour de l'Isle
+    "bc1d5415-4b2e-48eb-b67a-f3d2c731d454": 20.0,   # palais du Parlement du Dauphine
+    "c4c29892-d0d0-4239-8831-a2a13d3475bf": 22.3,   # prefecture, place de Verdun
+    "b3fb21ab-0a7b-4590-8a4f-a557072af847": 26.5,   # Grand Theatre
+    "4592ed54-714c-4f87-9061-100c27174f0d": 20.3,   # musee de Grenoble
+    "39ff729d-c6a4-4d7c-950f-1161733e2184": 13.7,   # halle Sainte-Claire
+    "8e9d4b2a-2ca7-4a94-bc71-c1cb5fb2b4b2": 12.0,   # la Casemate
+    "397b006a-bbc6-44ca-80d8-32139b7f8b51": 12.5,   # la Belle Electrique
+    "701fe699-fbf1-4acb-a71c-ed2e168025b0": 46.0,   # Village Olympique, cinq tours notees 60 m dans OpenStreetMap
+    "4c33c8d8-c320-4508-9e91-73e0aeed15da": 46.1,
+    "02648fa2-2e9f-4baf-9ce7-f80a607cef51": 46.0,
+    "2553bb17-3596-4409-b4ea-177f745a730d": 45.9,
+    "a62dfbe5-bc2d-49cf-b4a1-7d852514862e": 45.5,
+}
+
+
 def building_height(row_h, floors, cls, area, cx, cy, bid):
+    if bid in LANDMARK_HEIGHT:
+        return LANDMARK_HEIGHT[bid]
     jitter = 0.85 + 0.3 * (int(hashlib.md5(bid.encode()).hexdigest()[:6], 16) / 0xFFFFFF)
     if row_h is not None and not math.isnan(row_h) and row_h > 2.0:
         return float(row_h)
@@ -566,6 +597,9 @@ def build_buildings(mesh, ter, table):
             tri_poly(mesh, poly, top, "roof", tile, scale=6.0)
             n += 1
     log("batiments :", n)
+    lost = sorted(set(LANDMARK_HEIGHT) - set(ids))
+    if lost:
+        log("ATTENTION : reperes absents des donnees, hauteur mesuree non appliquee :", ", ".join(lost))
     return footprints
 
 
