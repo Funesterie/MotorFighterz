@@ -3,7 +3,9 @@ Content/
 DerivedDataCache/
 Intermediate/
 Saved/
-Plugins/
+Plugins/*
+!Plugins/MFControleImport/
+!Plugins/MFControleImport/Content/
 *.sav
 *.log
 .env*
